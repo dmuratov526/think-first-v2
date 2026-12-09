@@ -11,3 +11,17 @@ All changes from the mechanics update (`THINK_FIRST_MECHANICS.md`). The visual d
 - `src/lib/thinkfirst/events.ts`: append-only event log with ids; replaying an id never double-counts.
 - Vitest 4 (`npm test`) and `npm run typecheck`. Vitest 5 needs `@types/node` 22+, the repo uses 20, so 4 is pinned.
 - `zod` added as a direct dependency.
+
+## Milestone 1: engines and unit tests
+
+- `xp.ts` (Section 9): try 15 + closeness, confidence boost earned through calibration (Pretty sure needs 60%, Certain needs 80% over its last 20 calls; 1.5 until 5 calls), Pretty sure misses halve accuracy, Certain misses stake 10, hint −5, restate +5, paste and repeats earn try XP only, half XP after 20 graded tries a day, floor 5. All 18 table cases and the honest-vs-always-Certain property test pass.
+- `levels.ts` (Section 12): 100 + 50 × (L − 1) per level; the level never drops.
+- `skips.ts` (Section 10): −2/−4/−6 ladder inside 3 hours, pause offer on the 3rd skip and every 3 after, pause −10, first Rush Pass a day free, grace days free, Sketch/chip/catch-up skips free.
+- `streak.ts` (Section 11): one try or an AI-free day earns credit; freezes every 7 days (max 2); repair within 48 hours once every 30 days; milestones once; widget lines; 14-day calendar; time-zone safe.
+- `gut.ts`, `stats.ts` (Section 13): Gut Score tiers and insights, brain-first rate, hit rate, knew it, strengths, recent wins.
+- `triggers.ts` (Section 6): fresh thought, 3-minute gap, 10 a day, backoff to 5 for 24 hours, quiet hours, chip threshold.
+- `triage/localFilter.ts` (Section 7.1): short, greeting, follow-up, task, pasted, sensitive, time-sensitive.
+- `guess.ts`: quality gate, paste detection, genuine sketch, sketch merge template (Section 17.5).
+- `friends/sim.ts` (Section 15): six seeded friends from a PRNG of id + date, shared streaks, quest target, activity.
+- `actions.ts`: pure transitions (guess, skip, pause, Rush, restate, dispute, sketch, catch-up, warm-up, quest, nudges, recap, settings, reminders). `store.ts`: versioned store `think-first-tf-v1`, migration from `think-first-v4` (old key left untouched), cross-tab sync through `storage` events, export and delete.
+- 114 Vitest tests.
