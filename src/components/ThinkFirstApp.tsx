@@ -78,7 +78,7 @@ function GoalRing({ done, goal }: { done: number; goal: number }) {
   );
 }
 
-const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DAY_ICON: Partial<Record<CalendarDay["status"], ReactNode>> = {
   try: <Check size={11} />,
   aifree: <Bulb size={12} />,
@@ -252,7 +252,7 @@ function Today({ tf, now, setTab, onAsk, onWarmup, openHelp }: Props & { openHel
             {repair ? (
               <>
                 <h3>Get your {tf.streak.brokenStreak}-day streak back</h3>
-                <p>Finish a 5-question warm-up by {new Date(repair).toLocaleDateString("en-US", { weekday: "long" })} {clockTime(repair)}.</p>
+                <p>Finish a 5-question warm-up by {clockTime(repair) === "12:00 am" ? `the end of ${new Date(repair - 1).toLocaleDateString("en-US", { weekday: "long" })}` : `${new Date(repair).toLocaleDateString("en-US", { weekday: "long" })} ${clockTime(repair)}`}.</p>
               </>
             ) : (
               <>

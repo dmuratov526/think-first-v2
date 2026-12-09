@@ -1,24 +1,31 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { clock } from "@/lib/thinkfirst/time";
 
-function useClock() {
-  const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => {
-    const tick = () => setNow(new Date());
-    tick();
-    const id = window.setInterval(tick, 15000);
-    return () => window.clearInterval(id);
-  }, []);
-  return now;
+/** The app clock to the minute (time travel included), so the status bar shows the time the app runs at. */
+function useClock(): number | null {
+  return useSyncExternalStore(
+    (fn) => {
+      const id = window.setInterval(fn, 15000);
+      const off = clock.subscribe(fn);
+      return () => {
+        window.clearInterval(id);
+        off();
+      };
+    },
+    () => Math.floor(clock.now() / 60_000) * 60_000,
+    () => null,
+  );
 }
 
-export function StatusBar({ light = false }: { light?: boolean }) {
+export function StatusBar({ light = false, onTripleTap }: { light?: boolean; onTripleTap?: () => void }) {
   const now = useClock();
-  const time = now ? now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M$/i, "") : "9:41";
+  const time = now ? new Date(now).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M$/i, "") : "9:41";
   return (
     <div className={`statusbar ${light ? "light" : ""}`}>
-      <span className="time">{time}</span>
+      {/* A triple tap on the clock opens the demo panel (prototype only). */}
+      <span className="time" style={onTripleTap ? { pointerEvents: "auto" } : undefined} onClick={(e) => e.detail === 3 && onTripleTap?.()}>{time}</span>
       <span className="icons" aria-hidden="true">
         <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor">
           <rect x="0" y="8" width="3" height="4" rx="0.8" /><rect x="5" y="5.5" width="3" height="6.5" rx="0.8" />
@@ -71,14 +78,14 @@ function useVisibleViewport() {
   }, []);
 }
 
-export function Phone({ children, light, onHome }: { children: ReactNode; light?: boolean; onHome?: () => void }) {
+export function Phone({ children, light, onHome, onClockTripleTap }: { children: ReactNode; light?: boolean; onHome?: () => void; onClockTripleTap?: () => void }) {
   const scale = useFitScale();
   useVisibleViewport();
   return (
     <div className="phone-wrap" style={{ ["--s" as string]: scale }}>
       <div className="phone">
         <div className="island" aria-hidden="true" />
-        <StatusBar light={light} />
+        <StatusBar light={light} onTripleTap={onClockTripleTap} />
         <div className="display">{children}</div>
         <button className={`home-bar ${light ? "light" : ""}`} aria-label="Go to Home Screen" onClick={onHome} />
       </div>

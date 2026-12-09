@@ -85,3 +85,22 @@ All changes from the mechanics update (`THINK_FIRST_MECHANICS.md`). The visual d
 - Settings on the You tab (`components/Settings.tsx`): guess cards, daily goal, reminder and its time, quiet hours, Rush mode, confidence control, no timers, muted topics, show me on boards, friend nudges, guess card on every message; Export my data (JSON) and Delete everything (with a confirm).
 - `actions.useCatchUps` is now `markCatchUpsUsed` (the hooks lint rule read it as a hook). New `actions.seedCalendar`.
 - 151 tests.
+
+## Milestone 7: demo panel, checks, README
+
+- Demo panel (`components/DemoPanel.tsx`, `demo/panel.ts`): opened with `?demo=1`, a triple tap on the status-bar clock, or Settings. Time travel (+1 hour, +1 day, +1 week, set time, back to real time), a 12-day seeded history, Gut Score scenarios, an AI-free day, break the streak, reminder, friend nudge, complete the Friend Quest, last week's recap, demo vs real AI, reset.
+- The status-bar clock shows the app clock, so time travel is visible.
+- Recap: the Gut Score line says Up or Down correctly; quest copy for past weeks.
+- Week strip labels are three letters again (Mon, Tue), as before the update.
+- README: demo mode, env vars, the demo panel, tests, file map, future work. AUDIT.md: assumptions 12 and 13.
+- 155 tests.
+
+### Manual smoke checks (Chrome, in place of Playwright, see AUDIT.md assumption 11)
+
+- Onboarding (3 steps, 13+ check, "I'm in") opens the Assistant with "What's the capital of Australia?" and its Guess card; "Canberra" with Pretty sure shows Right, 100% match, "+15 tried, +20 accuracy, x1.5 Pretty sure = +45 XP".
+- Demo answers: "affect" with Pretty sure on the affect/effect fixture shows "= +44 XP".
+- Three skips an hour apart (after the grace days) cost 2, 4, 6 and open the pause sheet; "Quiet for 2 hours" shows "Quiet until 9:53 pm" and the next question gets no card.
+- Today, Friends, You and Settings render with migrated data and with the seeded history; the freeze day shows the Shield.
+- Break the streak shows "Day 1 of a new streak, best: 11 days" and the Warm-up repair card; the Warm-up runs topic, guess, hint after a miss, answer, summary (+20).
+- Weekly recap shows all five steps; the Calendar app lists the sample interview; Friends sheets (nudge presets, remove, block) open and close.
+- The migrated layout matches `../think-first-screens.png`: same header, hero, ring, week strip (now two rows), board rows, sheets and tab bar.

@@ -3,11 +3,13 @@
 import { useState } from "react";
 import * as A from "@/lib/thinkfirst/actions";
 import { friendWeekXp } from "@/lib/thinkfirst/friends/sim";
-import { gutScore } from "@/lib/thinkfirst/gut";
+import { gutScore, type GutTier } from "@/lib/thinkfirst/gut";
 import { brainFirstRate, hitRate, knewIt, percent, triesIn } from "@/lib/thinkfirst/stats";
 import { dispatch } from "@/lib/thinkfirst/store";
 import { addDays } from "@/lib/thinkfirst/time";
 import type { TFState } from "@/lib/thinkfirst/types";
+
+const TIERS: GutTier[] = ["Learning", "Steady", "Sharp"];
 
 /** The weekly recap (Section 16) as five steps in the existing modal. `ws` is the Monday of the week it covers. */
 export default function Recap({ tf, ws, onClose }: { tf: TFState; ws: string; onClose: () => void }) {
@@ -50,12 +52,12 @@ export default function Recap({ tf, ws, onClose }: { tf: TFState; ws: string; on
     </>,
     <>
       <h2>Gut Score: {gutNow.tier}</h2>
-      <p>{gutThen.tier === gutNow.tier ? `Same tier as the week before.` : `Up from ${gutThen.tier}.`} {gutNow.insight}</p>
+      <p>{gutThen.tier === gutNow.tier ? "Same tier as the week before." : `${TIERS.indexOf(gutNow.tier) > TIERS.indexOf(gutThen.tier) ? "Up" : "Down"} from ${gutThen.tier}.`} {gutNow.insight}</p>
     </>,
     <>
       <h2>{questDone ? "Quest complete" : "Friend Quest"}</h2>
       <p>
-        {questDone ? `You and ${questFriend ?? "your friend"} finished the quest.` : questFriend ? `You and ${questFriend} didn't finish the quest this time.` : "No quest this week."}{" "}
+        {questDone ? `You and ${questFriend ?? "your friend"} finished the quest. +50 XP and a freeze.` : questFriend ? `You and ${questFriend} didn't finish the quest this time.` : "No Friend Quest finished that week."}{" "}
         {tf.settings.showOnBoards ? `You placed ${place} of ${tf.friends.filter((f) => !f.blocked && f.visibility === "board").length + 1} on the board.` : "You are hidden from the board."}
       </p>
     </>,

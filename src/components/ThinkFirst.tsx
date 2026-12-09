@@ -6,6 +6,7 @@ import HomeScreen from "@/components/HomeScreen";
 import Confetti from "@/components/Confetti";
 import Assistant from "@/components/Assistant";
 import CalendarApp from "@/components/CalendarApp";
+import DemoPanel from "@/components/DemoPanel";
 import Onboarding from "@/components/Onboarding";
 import Recap from "@/components/Recap";
 import WarmUp from "@/components/WarmUp";
@@ -62,6 +63,10 @@ function Loaded({ tf }: { tf: TFState }) {
   const [warmup, setWarmup] = useState(false);
   // The recap week closed this session, so it doesn't reopen before it is marked seen.
   const [recapClosed, setRecapClosed] = useState<string | null>(null);
+  // A recap opened from the demo panel, whatever the day.
+  const [recapForced, setRecapForced] = useState<string | null>(null);
+  // The demo panel: ?demo=1, a triple tap on the status-bar clock, or Settings.
+  const [demoPanel, setDemoPanel] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("demo") === "1");
 
   function toast(text: string) {
     setNote(text);
@@ -125,7 +130,7 @@ function Loaded({ tf }: { tf: TFState }) {
   const line = widgetLine({ streak: tf.streak, today: todayRec, minutesNow: minutesOfDay(now), pausedUntil: A.isPaused(tf, now) && tf.pause ? clockTime(tf.pause.until) : null });
 
   return (
-    <Phone light={screen === "home"} onHome={goHome}>
+    <Phone light={screen === "home"} onHome={goHome} onClockTripleTap={() => setDemoPanel(true)}>
       {screen === "home" && (
         <HomeScreen
           openAssistant={() => open("assistant")}
@@ -149,6 +154,7 @@ function Loaded({ tf }: { tf: TFState }) {
             }}
             onBack={cameFromChat ? () => open("assistant") : undefined}
             onWarmup={() => setWarmup(true)}
+            openDemo={() => setDemoPanel(true)}
             onReset={(kind) => {
               const n = clock.now();
               if (kind === "sample") replaceState(seedHistory(n));
@@ -179,9 +185,11 @@ function Loaded({ tf }: { tf: TFState }) {
       )}
 
       {screen === "thinkfirst" && warmup && <WarmUp tf={tf} onClose={() => setWarmup(false)} />}
-      {screen === "thinkfirst" && !warmup && tf.onboarding.done && recapWeek && recapWeek !== recapClosed && (
+      {screen === "thinkfirst" && !warmup && tf.onboarding.done && !recapForced && recapWeek && recapWeek !== recapClosed && (
         <Recap tf={tf} ws={recapWeek} onClose={() => setRecapClosed(recapWeek)} />
       )}
+      {recapForced && <Recap tf={tf} ws={recapForced} onClose={() => { setRecapClosed(recapForced); setRecapForced(null); }} />}
+      {demoPanel && <DemoPanel tf={tf} now={now} toast={toast} onClose={() => setDemoPanel(false)} onRecap={setRecapForced} />}
       {(screen === "thinkfirst" || screen === "assistant") && !tf.onboarding.done && (
         <Onboarding
           onDone={() => {

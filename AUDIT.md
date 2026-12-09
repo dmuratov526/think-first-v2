@@ -80,6 +80,8 @@ These are built from existing primitives in their plainest form. Each one wants 
 9. Grace days: skips cost nothing and do not move the skip ladder during the first 3 local days after the first open.
 10. The first open now starts empty with onboarding (the widget in Section 1 shows "Level 1, 0 XP", "No streak yet"). Earlier saves are migrated (Section 6 below); "Load sample history" in Prototype data and the demo panel's 12-day seed still give a full history.
 11. Playwright is not installed and needs a browser download. The smoke flows in Section 22 were checked by hand in Chrome; see CHANGELOG.md.
+12. The copy rules avoid the word "quiet", but the spec fixes some strings word for word: the widget's "Quiet until {time}", the "Quiet hours" setting and the pause sheet. Those keep the spec's wording; no other new string uses it.
+13. The repair window ends 48 hours after the broken day ends; the Today card says "by the end of {weekday}" when that falls at midnight.
 
 ## 6. Migration from the current keys
 
