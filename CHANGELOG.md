@@ -115,3 +115,9 @@ All changes from the mechanics update (`THINK_FIRST_MECHANICS.md`). The visual d
 - Fix: model booleans sent as 0/1 or "true"/"false" were rejected, so about half of live triage calls failed and showed no card. All AI output schemas now accept them.
 - Checked in Chrome against the live provider: greeting, no card; greeting plus question, card in about 0.7 s; second question in the same chat, no card; new chat, card; same chat after an hour, card. 162 tests pass.
 
+
+## After launch: You tab milestones
+
+- You > Next milestones: the next step on five ladders (streak milestones, next level, guesses 1/10/25/50…, right when Certain 1/5/20…, warm-ups 1/5/10…), each with "n of m". Computed from the stored state (`milestones.ts`), nothing new is saved. A new user sees "3-day streak", "Level 2", "First guess", "Right when Certain once" and "First warm-up".
+- Strengths shows a hint until the first strength: how many graded guesses the closest topic still needs.
+- Built from existing `.card.rows` / `.rule` rows; no new CSS.

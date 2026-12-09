@@ -8,6 +8,7 @@ import * as A from "@/lib/thinkfirst/actions";
 import { CATEGORY_LABEL, TF } from "@/lib/thinkfirst/config";
 import { gutScore } from "@/lib/thinkfirst/gut";
 import { levelInfo } from "@/lib/thinkfirst/levels";
+import { milestones, nearestStrength } from "@/lib/thinkfirst/milestones";
 import { brainFirstRate, hitRate, knewIt, percent, recentWins, strengths, triesIn, weekRange } from "@/lib/thinkfirst/stats";
 import { streakCalendar, streakLabel, type CalendarDay } from "@/lib/thinkfirst/streak";
 import { addDays, clockTime, HOUR, localDate, startOfDate, weekdayOf } from "@/lib/thinkfirst/time";
@@ -302,6 +303,8 @@ function You({ tf, now, onReset, toast, openDemo, openHelp, openWhy }: Pick<Prop
   const today = localDate(now);
   const lv = levelInfo(tf.xp.total, tf.xp.levelMax);
   const st = strengths(tf.attempts, tf.catchUps);
+  const next = milestones(tf);
+  const nearest = nearestStrength(tf);
   return (
     <>
       <div className="profile">
@@ -319,6 +322,25 @@ function You({ tf, now, onReset, toast, openDemo, openHelp, openWhy }: Pick<Prop
         <div><b>{weekXp(tf, today)}</b><small>XP this week</small></div>
         <div><b>{triesIn(tf.attempts, tf.sketches, weekRange(today))}</b><small>tries this week</small></div>
       </div>
+
+      <h2 className="label">Next milestones</h2>
+      <div className="card rows">
+        {next.map((m) => (
+          <div key={m.key} className="rule">
+            <span><b>{m.title}</b><small>{m.detail}</small></span>
+            <em className={m.value > 0 ? "mid" : "off"}>{m.value}<small>of {m.target}</small></em>
+          </div>
+        ))}
+      </div>
+
+      {st.top.length === 0 && !st.leaning && (
+        <>
+          <h2 className="label">Strengths</h2>
+          <div className="card todo quiet">
+            <p>{nearest ? `${nearest.label} is ${nearest.need - nearest.n} graded ${nearest.need - nearest.n === 1 ? "guess" : "guesses"} from your first strength.` : "Your strongest topics show here after 5 graded guesses in one topic."}</p>
+          </div>
+        </>
+      )}
 
       {(st.top.length > 0 || st.leaning) && (
         <>
