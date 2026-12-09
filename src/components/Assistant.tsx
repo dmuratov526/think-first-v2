@@ -893,9 +893,10 @@ function Reveal(props: {
           <p>Which would you send?</p>
           <div className="outs" role="group" aria-label="Which would you send?">
             {(["mine", "ai", "mix"] as const).map((p) => (
-              <button key={p} className={a.pick === p ? "strong" : ""} aria-pressed={a.pick === p} onClick={() => props.onPick(p)}>{p === "mine" ? "Mine" : p === "ai" ? "AI's" : "Mix"}</button>
+              <button key={p} className={a.pick === p ? "picked" : ""} aria-pressed={a.pick === p} onClick={() => props.onPick(p)}>{p === "mine" ? "Mine" : p === "ai" ? "AI's" : "Mix"}</button>
             ))}
           </div>
+          {a.pick && <p className="fine" role="status">{a.pick === "mine" ? "Yours it is." : a.pick === "ai" ? "The AI's version it is." : "A mix of both."} Saved to your stats, tap another to change it.</p>}
         </div>
       )}
       {notQuite && a && !a.restated && (restate?.tries ?? 0) < 2 && (

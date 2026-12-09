@@ -121,3 +121,7 @@ All changes from the mechanics update (`THINK_FIRST_MECHANICS.md`). The visual d
 - You > Next milestones: the next step on five ladders (streak milestones, next level, guesses 1/10/25/50…, right when Certain 1/5/20…, warm-ups 1/5/10…), each with "n of m". Computed from the stored state (`milestones.ts`), nothing new is saved. A new user sees "3-day streak", "Level 2", "First guess", "Right when Certain once" and "First warm-up".
 - Strengths shows a hint until the first strength: how many graded guesses the closest topic still needs.
 - Built from existing `.card.rows` / `.rule` rows; no new CSS.
+
+## Fix: "Which would you send?"
+
+- The pick was saved but the chosen button only turned bold, so it looked like nothing happened. The chosen option now uses the primary dark style, and a line under the buttons confirms it ("A mix of both. Saved to your stats, tap another to change it.").

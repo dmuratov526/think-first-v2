@@ -247,6 +247,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .outs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; border-radius: 22px; background: var(--field); font-size: 14px; font-weight: 600; color: var(--ink-2); }
 .outs button:hover { background: #ececea; color: var(--ink); }
 .outs .strong { color: var(--ink); font-weight: 700; }
+.outs .picked, .outs .picked:hover { background: var(--ink); color: #fff; font-weight: 700; }
+.outs + .fine { margin-top: 10px; }
 .outs .dots3 { flex: 0 0 52px; }
 
 /* More options */
