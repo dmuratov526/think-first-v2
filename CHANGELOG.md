@@ -125,3 +125,7 @@ All changes from the mechanics update (`THINK_FIRST_MECHANICS.md`). The visual d
 ## Fix: "Which would you send?"
 
 - The pick was saved but the chosen button only turned bold, so it looked like nothing happened. The chosen option now uses the primary dark style, and a line under the buttons confirms it ("A mix of both. Saved to your stats, tap another to change it.").
+
+## Reveal actions as chips
+
+- "I think I was right" and "Don't ask me about {topic}" were underlined links that wrapped onto two lines. They are now one row of outlined chips with icons: "I was right" and "Mute {topic}". After muting, the chip becomes a check with "Muted {topic}".

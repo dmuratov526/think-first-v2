@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import ConfidenceControl, { confidenceHint } from "@/components/ConfidenceControl";
-import { Back, Book, Chat, Check, Chevron, Dots, Flame, Help, Retry, Up } from "@/components/icons";
+import { Back, Book, Chat, Check, Chevron, Dots, Flame, Help, Pause, Retry, Up } from "@/components/icons";
 import * as A from "@/lib/thinkfirst/actions";
 import * as api from "@/lib/thinkfirst/client";
 import { CATEGORY_LABEL, TF } from "@/lib/thinkfirst/config";
@@ -879,9 +879,21 @@ function Reveal(props: {
         {a ? <em className="s-xp">+{a.awarded} XP</em> : null}
       </div>
       {a?.grade && !subjective && (
-        <div className="rc-head">
-          {a.disputed ? <span /> : <button onClick={props.onDispute} disabled={!props.canDispute}>{props.canDispute ? "I think I was right" : "No more second looks today"}</button>}
-          {!props.muted ? <button onClick={props.onMute}>Don&apos;t ask me about {label.toLowerCase()}</button> : <span />}
+        <div className="rv-acts">
+          {!a.disputed && (
+            <button onClick={props.onDispute} disabled={!props.canDispute}>
+              <Retry size={15} />
+              {props.canDispute ? "I was right" : "No second looks left today"}
+            </button>
+          )}
+          {!props.muted ? (
+            <button onClick={props.onMute}>
+              <Pause size={14} />
+              Mute {label.toLowerCase()}
+            </button>
+          ) : (
+            <span className="done"><Check size={14} />Muted {label.toLowerCase()}</span>
+          )}
         </div>
       )}
       {subjective && a && (
