@@ -78,6 +78,8 @@ function Loaded({ tf }: { tf: TFState }) {
     if (!now) return;
     dispatch((s, n) => A.sync(s, n));
     // The daily reminder (Section 11): once, at the chosen time, only if the Assistant was opened without a try.
+    // Simulated friends may nudge after 18:00 without credit (Section 15).
+    dispatch((s, n) => A.maybeReceiveNudge(s, n));
     // Its text goes out as a store note, which the note listener above turns into a toast.
     dispatch((s, n) => {
       if (!A.reminderDue(s, n)) return s;

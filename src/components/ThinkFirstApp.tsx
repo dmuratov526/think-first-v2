@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Friends from "@/components/Friends";
 import { Back, Bulb, Check, Chevron, Help as HelpIcon, Plus, Retry, Shield, TabIcon } from "@/components/icons";
 import * as A from "@/lib/thinkfirst/actions";
 import { CATEGORY_LABEL, TF } from "@/lib/thinkfirst/config";
-import { friendWeekXp } from "@/lib/thinkfirst/friends/sim";
 import { gutScore } from "@/lib/thinkfirst/gut";
 import { levelInfo } from "@/lib/thinkfirst/levels";
 import { brainFirstRate, hitRate, knewIt, percent, recentWins, strengths, triesIn, weekRange } from "@/lib/thinkfirst/stats";
@@ -273,31 +273,6 @@ function Today({ tf, now, setTab, onAsk, openHelp }: Props & { openHelp: () => v
   );
 }
 
-function Friends({ tf, now }: Pick<Props, "tf" | "now">) {
-  const today = localDate(now);
-  const rows = [
-    ...tf.friends.filter((f) => !f.blocked && f.visibility === "board").map((f) => ({ id: f.id, name: f.name, xp: friendWeekXp(f, today), me: false })),
-    ...(tf.settings.showOnBoards ? [{ id: "me", name: "You", xp: weekXp(tf, today), me: true }] : []),
-  ].sort((a, b) => b.xp - a.xp || Number(b.me) - Number(a.me));
-  return (
-    <>
-      <h1 className="page">Friends this week</h1>
-      <p className="lead">Ranked by XP this week. Everyone starts even on Monday.</p>
-      <div className="card board">
-        {rows.map((r, i) => (
-          <div key={r.id} className={`brow ${r.me ? "me" : ""}`}>
-            <span className="rank">{i + 1}</span>
-            <span className="avatar">{r.name[0]}</span>
-            <span className="who"><b>{r.name}</b></span>
-            <span className="score"><b>{r.xp} XP</b></span>
-          </div>
-        ))}
-      </div>
-      <p className="fine">Friends are sample data in this prototype.</p>
-    </>
-  );
-}
-
 function You({ tf, now, onReset, openHelp, openWhy }: Pick<Props, "tf" | "now" | "onReset"> & { openHelp: () => void; openWhy: () => void }) {
   const today = localDate(now);
   const lv = levelInfo(tf.xp.total, tf.xp.levelMax);
@@ -436,7 +411,7 @@ export default function ThinkFirstApp(props: Props) {
 
       <div className="scroll" key={tab}>
         {tab === "today" && <Today {...props} openHelp={() => setInfo("help")} />}
-        {tab === "friends" && <Friends tf={tf} now={now} />}
+        {tab === "friends" && <Friends tf={tf} now={now} toast={props.toast} weekXp={weekXp(tf, localDate(now))} Ticks={Ticks} />}
         {tab === "you" && <You tf={tf} now={now} onReset={props.onReset} openHelp={() => setInfo("help")} openWhy={() => setInfo("why")} />}
       </div>
 

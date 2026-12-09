@@ -148,6 +148,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .link + .link { border-top: 1px solid var(--line); }
 .link:hover:not(:disabled) { background: #fafaf9; }
 .link > span:not(.ic) { flex: 1; min-width: 0; }
+.link > span.muted-n { flex: none; }
 .link > svg { color: #a6a6a2; flex: none; }
 .link b, .rule b { display: block; font-size: 15px; font-weight: 700; letter-spacing: -0.005em; }
 .link small, .rule small { display: block; font-size: 13px; color: var(--ink-2); margin-top: 2px; font-weight: 500; }

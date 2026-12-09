@@ -63,3 +63,15 @@ All changes from the mechanics update (`THINK_FIRST_MECHANICS.md`). The visual d
 - `demo/seed.ts`: a deterministic 12-day history (with a freeze day and Gut Score scenarios) behind "Load sample history".
 - One CSS line: `.week + .week` spacing for the second calendar row.
 - 148 tests.
+
+## Milestone 5: Friends
+
+- `components/Friends.tsx` replaces the old Friends tab. Six seeded friends (Sam, Maya, Leo, Priya, Jonah, Ava) from `friends/sim.ts`, stable from a PRNG of id + date.
+- Friend streaks (up to 5) in the existing `.board` rows: shared days, who tried today, "Start a streak" for open slots. Tapping a friend opens the `.actions` sheet with history, the three Nudge presets (one per friend a day), Remove and Block.
+- Simulated friends nudge you at most 3 times a day, only after 18:00 without credit (toast; mutable in settings).
+- Friend Quest in the `.together` card: each person's share, days left, "Change friend"; done gives +50 XP and a freeze.
+- Board by XP this week with your row pinned and highlighted, top 3 marked, hidden friends left out, "Show me on the board" switch.
+- Activity: friends' streak milestones with a one-tap high five.
+- Add a friend (username search over the seeded friends, invite link copy, QR placeholder) and Invite a friend. With no friends: the "Thinking is better together" invite card and a solo weekly count.
+- The guess-off and the old shared goal are gone: friends never see questions or guesses.
+- One CSS line: `.link > span.muted-n { flex: none; }` so On/Off and short values sit at the row's end.
