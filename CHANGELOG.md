@@ -129,3 +129,10 @@ All changes from the mechanics update (`THINK_FIRST_MECHANICS.md`). The visual d
 ## Reveal actions as chips
 
 - "I think I was right" and "Don't ask me about {topic}" were underlined links that wrapped onto two lines. They are now one row of outlined chips with icons: "I was right" and "Mute {topic}". After muting, the chip becomes a check with "Muted {topic}".
+
+## Fix: cards stopping after a mute
+
+- The on-device fallback (used when AI triage misses 600 ms) labelled every question "general knowledge", so muting general knowledge silenced almost every card whenever the AI was slow, cooking questions included. Its unknown topic is now "other", which no mute matches, and the reveal hides the Mute chip for it.
+- Muted topics are applied when a triage result is read, not baked into the prefetch cache, so unmuting works without a reload.
+- The muted chip on a reveal now has Undo; the toast says where else to undo ("Undo here or in You > Settings").
+- Checked in Chrome: with general knowledge muted, a slow-triage cooking question still gets a card; Mute then Undo works; 8 new chats in a row, each skipped, all got a card (backoff turns on after 7 skips, as specified).

@@ -31,29 +31,38 @@ async function post<T>(url: string, body: unknown, timeoutMs: number, signal?: A
 const cache = new Map<string, { at: number; result: TriageResult | null; pending?: Promise<TriageResult | null> }>();
 const keyFor = (text: string, previous: string | null) => `${textHash(text)}:${previous ? textHash(previous) : ""}`;
 
-export function triageCached(text: string, previous: string | null): TriageResult | null | undefined {
+/**
+ * Muted topics are applied when a result is read, never stored in the cache:
+ * unmuting a topic then works at once, without a reload.
+ */
+export function withMute(t: TriageResult | null, muted: string[]): TriageResult | null {
+  return t && t.route !== "quiet" && muted.includes(t.category) ? { ...t, route: "quiet", reason: "muted category" } : t;
+}
+
+export function triageCached(text: string, previous: string | null, muted: string[] = []): TriageResult | null | undefined {
   const hit = cache.get(keyFor(text, previous));
-  return hit && !hit.pending ? hit.result : undefined;
+  return hit && !hit.pending ? withMute(hit.result, muted) : undefined;
 }
 
 /** Ask the triage route, sharing one request per text. No timeout of its own beyond 5 s: callers race it. */
 export function triage(text: string, previous: string | null, opts: { muted: string[]; demo: boolean }): Promise<TriageResult | null> {
   const key = keyFor(text, previous);
   const hit = cache.get(key);
-  if (hit?.pending) return hit.pending;
-  if (hit) return Promise.resolve(hit.result);
-  const pending = post<{ triage: TriageResult }>("/api/triage", { message: text, previous, muted: opts.muted, demo: opts.demo }, 5000).then((r) => {
+  if (hit?.pending) return hit.pending.then((t) => withMute(t, opts.muted));
+  if (hit) return Promise.resolve(withMute(hit.result, opts.muted));
+  // The server gets no muted list, so the cached result stays the model's own call.
+  const pending = post<{ triage: TriageResult }>("/api/triage", { message: text, previous, muted: [], demo: opts.demo }, 5000).then((r) => {
     cache.set(key, { at: Date.now(), result: r?.triage ?? null });
     if (cache.size > 200) cache.delete(cache.keys().next().value as string);
     return r?.triage ?? null;
   });
   cache.set(key, { at: Date.now(), result: null, pending });
-  return pending;
+  return pending.then((t) => withMute(t, opts.muted));
 }
 
 /** Triage at send time: the cached result, or wait at most 600 ms. Null means send normally. */
 export async function triageForSend(text: string, previous: string | null, opts: { muted: string[]; demo: boolean }): Promise<TriageResult | null> {
-  const cached = triageCached(text, previous);
+  const cached = triageCached(text, previous, opts.muted);
   if (cached !== undefined) return cached;
   const timeout = new Promise<null>((r) => window.setTimeout(() => r(null), TF.triage.TIMEOUT_MS));
   return Promise.race([triage(text, previous, opts), timeout]);

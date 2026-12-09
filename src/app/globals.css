@@ -186,6 +186,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .rv-acts button:active { transform: scale(0.97); }
 .rv-acts button:disabled { color: var(--ink-3); background: transparent; cursor: default; transform: none; }
 .rv-acts .done { background: transparent; box-shadow: none; color: var(--ink-2); font-weight: 600; padding-left: 4px; }
+.rv-acts .done:hover { background: transparent; }
+.rv-acts .done u { color: var(--ink); font-weight: 700; text-underline-offset: 3px; margin-left: 4px; }
 .recent-chats .link b { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-weight: 600; }
 
 .msg { font-size: 16px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; animation: msgin 220ms ease-out; font-weight: 500; }

@@ -289,9 +289,12 @@ export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, s
     // The onboarding sample question is known, so its card never waits on (or loses to) a slow triage call.
     // When the AI triage misses its 600 ms, the on-device heuristic decides, so a new chat never loses its card.
     const muted = tf.settings.mutedCategories;
+    // The heuristic cannot tell a topic: its "general_knowledge" default is a guess, so it becomes "other",
+    // which no mute matches. Otherwise muting general knowledge would silence every slow-triage card.
     const onDevice = (): TriageResult => {
       const t = demoTriage(core, previous);
-      return { ...t, route: muted.includes(t.category) ? "quiet" : t.route, source: "timeout" };
+      const category = t.category === "general_knowledge" ? "other" : t.category;
+      return { ...t, category, route: muted.includes(category) ? "quiet" : t.route, source: "timeout" };
     };
     const triage = opts.sample ? demoTriage(core) : ((await api.triageForSend(core, previous, { muted, demo })) ?? onDevice());
     setBusyId(null);
@@ -469,7 +472,12 @@ export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, s
 
   function muteCategory(category: string) {
     dispatch((s, n) => A.muteCategory(s, n, category));
-    toast(`Got it. No more ${(CATEGORY_LABEL[category] ?? category).toLowerCase()} questions.`);
+    toast(`Got it. No more ${(CATEGORY_LABEL[category] ?? category).toLowerCase()} cards. Undo here or in You > Settings.`);
+  }
+
+  function unmuteCategory(category: string) {
+    dispatch((s) => ({ ...s, settings: { ...s.settings, mutedCategories: s.settings.mutedCategories.filter((c) => c !== category) } }));
+    toast(`${CATEGORY_LABEL[category] ?? category} is back on.`);
   }
 
   // ───────── sketch card ─────────
@@ -628,6 +636,7 @@ export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, s
                     onDispute={() => setDisputeFor({ attemptId: m.reveal!.attemptId, answerMsgId: answerMsgAfter(m.id), why: "", busy: false })}
                     canDispute={A.canDispute(tf, now)}
                     onMute={() => muteCategory(m.reveal!.category)}
+                    onUnmute={() => unmuteCategory(m.reveal!.category)}
                     muted={tf.settings.mutedCategories.includes(m.reveal.category)}
                     onPick={(pick) => dispatch((s) => A.subjectivePick(s, m.reveal!.attemptId, pick))}
                   />
@@ -851,6 +860,7 @@ function Reveal(props: {
   onDispute: () => void;
   canDispute: boolean;
   onMute: () => void;
+  onUnmute: () => void;
   muted: boolean;
   onPick: (p: "mine" | "ai" | "mix") => void;
 }) {
@@ -886,13 +896,15 @@ function Reveal(props: {
               {props.canDispute ? "I was right" : "No second looks left today"}
             </button>
           )}
-          {!props.muted ? (
+          {r.category === "other" ? null : !props.muted ? (
             <button onClick={props.onMute}>
               <Pause size={14} />
               Mute {label.toLowerCase()}
             </button>
           ) : (
-            <span className="done"><Check size={14} />Muted {label.toLowerCase()}</span>
+            <button className="done" onClick={props.onUnmute} aria-label={`Muted ${label.toLowerCase()}. Undo`}>
+              <Check size={14} />Muted {label.toLowerCase()}<u>Undo</u>
+            </button>
           )}
         </div>
       )}
