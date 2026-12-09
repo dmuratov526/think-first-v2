@@ -25,3 +25,16 @@ All changes from the mechanics update (`THINK_FIRST_MECHANICS.md`). The visual d
 - `friends/sim.ts` (Section 15): six seeded friends from a PRNG of id + date, shared streaks, quest target, activity.
 - `actions.ts`: pure transitions (guess, skip, pause, Rush, restate, dispute, sketch, catch-up, warm-up, quest, nudges, recap, settings, reminders). `store.ts`: versioned store `think-first-tf-v1`, migration from `think-first-v4` (old key left untouched), cross-tab sync through `storage` events, export and delete.
 - 114 Vitest tests.
+
+## Milestone 2: AI layer
+
+- `ai/provider.ts`: `TF_AI_PROVIDER` (demo | anthropic | openai), else the old order (OpenAI, Anthropic, demo). Per-role models from `TF_TRIAGE_MODEL`, `TF_GRADE_MODEL`, `TF_DISPUTE_MODEL`, `TF_ASSISTANT_MODEL`, falling back to `OPENAI_MODEL` / `ANTHROPIC_MODEL`; Anthropic defaults are `claude-haiku-5-5` (triage, grade, hint, on-track) and `claude-sonnet-5-5` (dispute, answers when `ANTHROPIC_MODEL` is unset). Sonnet 5.5 calls use server-side refusal fallbacks (`fallbacks: "default"`). Timeouts, no retries, latency logged in development.
+- `ai/prompts.ts`: the prompts from Section 17, user text inside tags.
+- `ai/schemas.ts`: zod for every model reply and request body; invalid JSON is retried once, then the call fails open.
+- `ai/grade.ts`: clamp, round to 5, hedge cap 50, numeric bands, verdict recomputed on the server, one re-grade for a suspicious 95+.
+- `POST /api/triage`: local filter, then AI or demo triage; the route is recomputed from the fields; muted categories are quiet; any failure returns `{ ok: false }` so the client sends the message untouched.
+- `POST /api/grade`: modes grade, hint, restate, ontrack, dispute.
+- `POST /api/answer` is now the Assistant route and only answers (grading moved to `/api/grade`). The answer rules are unchanged.
+- `demo/fixtures.ts`, `demo/demoGrader.ts`: the 15 fixtures from Section 18, the demo grader (95 / 65 / 20, hedge ≤ 50, wrong-answer 10, numeric rules), simulated latency. The first version's sample answers still work in demo mode.
+- `.env.example` lists the new variables.
+- 145 tests.
