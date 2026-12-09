@@ -306,6 +306,7 @@ h2.label { font-size: 17px; font-weight: 700; margin: 26px 2px 10px; }
 .ring-n { font-family: var(--sans); font-size: 26px; font-weight: 700; letter-spacing: -0.04em; fill: var(--ink); }
 .ring-l { font-family: var(--sans); font-size: 11px; font-weight: 700; fill: var(--ink-3); }
 .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.week + .week { margin-top: 5px; }
 .day { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 8px; border-radius: 14px; }
 .day span { font-size: 11px; font-weight: 600; color: var(--ink-3); }
 .day b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }

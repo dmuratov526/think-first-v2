@@ -1,50 +1,31 @@
 "use client";
 
-import { useState, type Dispatch, type SetStateAction } from "react";
-import { ask } from "@/lib/ask";
-import { Back, Check, Chevron, Help as HelpIcon, Plus, TabIcon } from "@/components/icons";
-import {
-  type Saved,
-  DAILY_GOAL,
-  FRIEND_STREAK,
-  GUESS_OFF,
-  MAX_PASSES,
-  TEAM_GOAL,
-  XP,
-  addGuess,
-  board,
-  isEmptyGuess,
-  dayKey,
-  daysToNextPass,
-  isPaused,
-  level,
-  matchLabel,
-  pendingSkips,
-  setMatch,
-  streak,
-  streakLabel,
-  todayCount,
-  totalXp,
-  uid,
-  weekDays,
-  weekGuesses,
-  weekXp,
-  xpFor,
-} from "@/lib/store";
+import { useState, type ReactNode } from "react";
+import { Back, Bulb, Check, Chevron, Help as HelpIcon, Plus, Retry, Shield, TabIcon } from "@/components/icons";
+import * as A from "@/lib/thinkfirst/actions";
+import { CATEGORY_LABEL, TF } from "@/lib/thinkfirst/config";
+import { friendWeekXp } from "@/lib/thinkfirst/friends/sim";
+import { gutScore } from "@/lib/thinkfirst/gut";
+import { levelInfo } from "@/lib/thinkfirst/levels";
+import { brainFirstRate, hitRate, knewIt, percent, recentWins, strengths, triesIn, weekRange } from "@/lib/thinkfirst/stats";
+import { streakCalendar, streakLabel, type CalendarDay } from "@/lib/thinkfirst/streak";
+import { clockTime, localDate, weekdayOf } from "@/lib/thinkfirst/time";
+import type { AttemptRecord, TFState } from "@/lib/thinkfirst/types";
+import { CONFIDENCE_LABEL, CONFIDENCES } from "@/lib/thinkfirst/types";
 
 export type Tab = "today" | "friends" | "you";
 
+export const SAMPLE_QUESTION = "What's the capital of Australia?";
+
 type Props = {
-  saved: Saved;
-  update: Dispatch<SetStateAction<Saved>>;
+  tf: TFState;
+  now: number;
   tab: Tab;
   setTab: (t: Tab) => void;
   onBack?: () => void; // set when Think First was opened from the Assistant
-  onAsk: () => void;
-  onSecondChances: () => void;
+  onAsk: (question?: string) => void;
   onReset: (kind: "sample" | "empty") => void;
-  onDemo: () => void;
-  onGoal: () => void;
+  toast: (text: string) => void;
 };
 
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -53,9 +34,11 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: "you", label: "You" },
 ];
 
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
 /** A row of thin bars, filled from the left: the segmented meter from the reference. */
 export function Ticks({ value, total, count = 28, label }: { value: number; total: number; count?: number; label: string }) {
-  const on = Math.round((Math.min(value, total) / total) * count);
+  const on = total > 0 ? Math.round((Math.min(value, total) / total) * count) : 0;
   return (
     <span className="ticks" role="img" aria-label={label}>
       {Array.from({ length: count }, (_, i) => <i key={i} className={i < on ? "on" : ""} />)}
@@ -63,14 +46,14 @@ export function Ticks({ value, total, count = 28, label }: { value: number; tota
   );
 }
 
-/** Today's goal as a ring of three segments, one per guess. */
+/** Today's goal as a ring, one segment per try. */
 function GoalRing({ done, goal }: { done: number; goal: number }) {
   const r = 46;
   const c = 2 * Math.PI * r;
-  const gap = 14;
+  const gap = goal > 1 ? 14 : 0;
   const seg = c / goal - gap;
   return (
-    <svg className="ring" viewBox="0 0 112 112" width="112" height="112" role="img" aria-label={`${Math.min(done, goal)} of ${goal} guesses today`}>
+    <svg className="ring" viewBox="0 0 112 112" width="112" height="112" role="img" aria-label={`${Math.min(done, goal)} of ${goal} tries today`}>
       {Array.from({ length: goal }, (_, i) => (
         <circle
           key={i}
@@ -92,18 +75,71 @@ function GoalRing({ done, goal }: { done: number; goal: number }) {
   );
 }
 
-/** The one thing the app is about: today's three guesses and the streak they protect. */
-function Hero({ saved }: { saved: Saved }) {
-  const run = streak(saved);
-  const today = todayCount(saved);
-  const left = DAILY_GOAL - today;
-  const onPass = saved.passDays.includes(dayKey(new Date()));
-  const paused = isPaused(saved) && saved.pause?.kind === "today";
+const WEEKDAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+const DAY_ICON: Partial<Record<CalendarDay["status"], ReactNode>> = {
+  try: <Check size={11} />,
+  aifree: <Bulb size={12} />,
+  freeze: <Shield size={11} />,
+  repaired: <Retry size={11} />,
+};
+const DAY_WORDS: Record<CalendarDay["status"], string> = {
+  try: "tried first",
+  aifree: "AI-free day",
+  freeze: "freeze used",
+  repaired: "repaired",
+  missed: "missed",
+  today: "today",
+  none: "",
+};
+
+/** The last 14 days in two rows of the existing week strip. */
+function StreakCalendar({ tf, today }: { tf: TFState; today: string }) {
+  const days = streakCalendar(tf.days, today, tf.installedOn);
+  const todayCredit = A.dayOf(tf, today).streakCredit;
+  const rows = [days.slice(0, 7), days.slice(7)];
+  return (
+    <>
+      {rows.map((row, r) => (
+        <div key={r} className="week" aria-label={r === 0 ? "Last week" : "This week"}>
+          {row.map((d) => {
+            const isToday = d.date === today;
+            const status = isToday && todayCredit ? "try" : d.status;
+            const done = !!DAY_ICON[status];
+            const n = Number(d.date.slice(8));
+            const words = DAY_WORDS[status];
+            return (
+              <div key={d.date} className={`day ${done ? "done" : ""} ${isToday ? "today" : ""}`} aria-label={`${WEEKDAY[weekdayOf(d.date)]} ${n}${words && !isToday ? `, ${words}` : ""}`}>
+                <span>{WEEKDAY[weekdayOf(d.date)]}</span>
+                <b>{n}</b>
+                <i>{DAY_ICON[status]}</i>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Today's goal, the streak it keeps and the last two weeks. */
+function Hero({ tf, now }: { tf: TFState; now: number }) {
+  const today = localDate(now);
+  const day = A.dayOf(tf, today);
+  const goal = tf.settings.dailyGoal;
+  const n = tf.streak.current;
+  const left = goal - day.tries;
+  const paused = A.isPaused(tf, now) && tf.pause;
   let title: string;
   let sub: string;
-  if (left <= 0) [title, sub] = ["Today's goal is done", run > 0 ? `Your streak is now ${run} ${run === 1 ? "day" : "days"}.` : "Your streak starts today."];
-  else if (onPass || paused) [title, sub] = ["Paused for today", onPass ? `A pause pass is keeping your ${streakLabel(run)}.` : "Questions go straight to AI until tomorrow."];
-  else [title, sub] = [`${left} more ${left === 1 ? "guess" : "guesses"} today`, run > 0 ? `to keep your ${streakLabel(run)}` : "to start a streak"];
+  if (left <= 0) [title, sub] = ["Today's goal is done", n > 0 ? `Your streak is ${plural(n, "day")}.` : "Your streak starts today."];
+  else if (paused) [title, sub] = [`Quiet until ${clockTime(paused.until)}`, "Questions go straight to the AI until then. Pausing never touches your streak."];
+  else {
+    title = `${left} more ${left === 1 ? "try" : "tries"} today`;
+    if (day.streakCredit) sub = `Your ${n}-day streak is safe today.`;
+    else if (n > 0) sub = `One try keeps your ${n}-day streak.`;
+    else if (tf.streak.best > 0) sub = `Day 1 of a new streak, best: ${plural(tf.streak.best, "day")}.`;
+    else sub = "Your first guess starts your streak.";
+  }
   return (
     <div className="card hero">
       <div className="hero-top">
@@ -111,231 +147,214 @@ function Hero({ saved }: { saved: Saved }) {
           <h2>{title}</h2>
           <p>{sub}</p>
         </div>
-        <GoalRing done={today} goal={DAILY_GOAL} />
+        <GoalRing done={day.tries} goal={goal} />
       </div>
-      <div className="week-head"><b>{streakLabel(run)}</b><span>This week</span></div>
-      <div className="week" aria-label="This week">
-        {weekDays(saved).map((d) => (
-          <div key={d.label} className={`day ${d.done ? "done" : ""} ${d.today ? "today" : ""} ${d.future ? "future" : ""}`} aria-label={`${d.label} ${d.date}${d.done ? ", goal reached" : ""}`}>
-            <span>{d.label}</span>
-            <b>{d.date}</b>
-            <i>{d.done && <Check size={11} />}</i>
-          </div>
-        ))}
-      </div>
+      <div className="week-head"><b>{streakLabel(n)}</b><span>{tf.streak.best > n ? `Best: ${plural(tf.streak.best, "day")}` : "Last 14 days"}</span></div>
+      <StreakCalendar tf={tf} today={today} />
     </div>
   );
 }
 
-function GuessOff({ saved, update, onDemo, onGoal }: Pick<Props, "saved" | "update" | "onDemo" | "onGoal">) {
-  const [guess, setGuess] = useState("");
-  const [invalid, setInvalid] = useState(false);
-  const [state, setState] = useState<{ phase: "input" | "loading" } | { phase: "result"; mine: string; answer: string; match: number | null; xp: number }>({ phase: "input" });
-  const g = GUESS_OFF;
+function weekXp(tf: TFState, today: string, weeksAgo = 0): number {
+  const r = weekRange(today, weeksAgo);
+  return Object.values(tf.days).filter((d) => d.localDate >= r.from && d.localDate <= r.to).reduce((sum, d) => sum + d.earned - d.penalties, 0);
+}
 
-  async function play() {
-    const text = guess.trim();
-    if (state.phase !== "input") return;
-    if (isEmptyGuess(text)) return setInvalid(true);
-    const next = addGuess(saved, { id: uid(), question: g.question, guess: text, match: null, at: new Date().toISOString() });
-    const row = next.guesses[0];
-    update({ ...next, guessOffDone: true });
-    if (todayCount(next) === DAILY_GOAL) onGoal();
-    setState({ phase: "loading" });
-    try {
-      const r = await ask(g.question, { guess: text });
-      if (r.mode === "demo") onDemo();
-      const match = typeof r.match === "number" ? r.match : null;
-      update((s) => setMatch(s, row.id, match));
-      setState({ phase: "result", mine: text, answer: r.answer, match, xp: xpFor({ ...row, match }) });
-    } catch (e) {
-      setState({ phase: "result", mine: text, answer: e instanceof Error ? e.message : "The assistant is unavailable.", match: null, xp: row.xp });
-    }
+/** Section 13: this week's numbers in the existing stats grid. */
+function WeekStats({ tf, today }: { tf: TFState; today: string }) {
+  const r = weekRange(today);
+  const brain = brainFirstRate(tf.eligible, r);
+  const before = brainFirstRate(tf.eligible, weekRange(today, 1));
+  const hits = hitRate(tf.attempts, r);
+  const knew = knewIt(tf.attempts, r);
+  const tries = triesIn(tf.attempts, tf.sketches, r);
+  let change = "";
+  if (brain.rate !== null && before.rate !== null) {
+    const d = Math.round((brain.rate - before.rate) * 100);
+    change = d === 0 ? ", same as last week" : `, ${d > 0 ? "up" : "down"} ${Math.abs(d)} from last week`;
   }
+  return (
+    <div className="card stats">
+      <div><b>{percent(brain.rate)}</b><small>brain first{change}</small></div>
+      <div><b>{percent(hits.rate)}</b><small>right{hits.closeShare ? `, ${percent(hits.closeShare)} close` : ""}</small></div>
+      <div><b>{knew.length}</b><small>knew it</small></div>
+      <div><b>{tries}</b><small>{tries === 1 ? "try" : "tries"}</small></div>
+    </div>
+  );
+}
 
-  if (saved.guessOffDone && state.phase === "input") return null;
-  if (state.phase === "result") {
-    const won = state.match !== null && state.match > g.friendMatch;
-    return (
-      <div className="card todo">
-        <div className="todo-tag"><b>{state.match === null ? "Guess saved" : won ? "You were closer" : `${g.friend} was closer`}</b><span className="s-xp">+{state.xp} XP</span></div>
-        <h3>{g.question}</h3>
-        <div className="versus">
-          <div className={won ? "win" : ""}><small>You{state.match !== null ? `, ${matchLabel(state.match).toLowerCase()}` : ""}</small>{state.mine}</div>
-          <div className={!won && state.match !== null ? "win" : ""}><small>{g.friend}, {matchLabel(g.friendMatch).toLowerCase()}</small>{g.friendGuess}</div>
-        </div>
-        <div className="reveal"><small>AI answer</small>{state.answer}</div>
-      </div>
-    );
-  }
+function GutCard({ tf }: { tf: TFState }) {
+  const g = gutScore(tf.attempts);
+  const levels = CONFIDENCES.filter((c) => g.levels[c].n > 0).map((c) => `${CONFIDENCE_LABEL[c]} ${percent(g.levels[c].rate)}`);
   return (
     <div className="card todo">
-      <div className="todo-tag">
-        <b>Guess-off</b>
-        <em>from {g.friend}</em>
-      </div>
-      <h3>{g.question}</h3>
-      <p>{g.friend}&apos;s guess stays hidden until you answer.</p>
-      {state.phase === "loading" ? (
-        <div className="typing"><i /><i /><i /></div>
-      ) : (
-        <form className="inline" onSubmit={(e) => { e.preventDefault(); void play(); }}>
-          <input value={guess} className={invalid ? "bad" : ""} onChange={(e) => { setGuess(e.target.value); setInvalid(false); }} placeholder="Your guess" aria-label="Your guess" autoComplete="off" />
-          <button className="btn primary" disabled={!guess.trim()}>Guess</button>
-        </form>
-      )}
-      {invalid && <p className="hint">A rough guess is enough.</p>}
+      <div className="todo-tag"><b>Gut Score</b><em>{g.tier}</em></div>
+      <h3>{g.insight}</h3>
+      <p>{levels.length ? `Right when you said ${levels.join(", ")}.` : "Pick how sure you are when you guess, and this fills in."}</p>
     </div>
   );
 }
 
-function Today({ saved, update, setTab, onSecondChances, onDemo, onGoal, openHelp }: Props & { openHelp: () => void }) {
-  const waiting = pendingSkips(saved).length;
-  const xp = totalXp(saved);
-  const lv = level(xp);
-  const toPass = daysToNextPass(saved);
+const VERDICT_TEXT: Record<string, [string, string]> = {
+  right: ["Right", "good"],
+  close: ["So close", "mid"],
+  not_quite: ["Not quite", "off"],
+  subjective: ["Your call", "plain"],
+};
+
+function AttemptRows({ rows, tag }: { rows: AttemptRecord[]; tag?: string }) {
+  return (
+    <div className="card rows">
+      {rows.map((a) => {
+        const [verdict, tone] = a.grade ? VERDICT_TEXT[a.grade.verdict] : ["Guess saved", "plain"];
+        return (
+          <div key={a.id} className="rule">
+            <span><b>{a.question}</b><small>{a.guess}</small></span>
+            <em className={tone}>{tag ?? verdict}<small>+{a.awarded} XP</small></em>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Today({ tf, now, setTab, onAsk, openHelp }: Props & { openHelp: () => void }) {
+  const today = localDate(now);
+  const lv = levelInfo(tf.xp.total, tf.xp.levelMax);
+  const fresh = tf.attempts.length === 0 && tf.streak.best === 0;
+  const toFreeze = TF.streak.FREEZE_EVERY_DAYS - (tf.streak.current % TF.streak.FREEZE_EVERY_DAYS);
+  const wins = recentWins(tf.attempts);
   return (
     <>
-      <Hero saved={saved} />
+      <Hero tf={tf} now={now} />
 
-      <h2 className="label">Up next</h2>
-      {waiting > 0 ? (
-        <div className="card todo">
-          <div className="todo-tag"><b>Second chances</b><em>{waiting} waiting</em></div>
-          <h3>Guess a question you skipped</h3>
-          <p>Each one counts toward today, same as a fresh guess.</p>
-          <button className="btn soft" onClick={onSecondChances}>Guess one now</button>
-        </div>
-      ) : (
-        <div className="card todo quiet">
-          <div className="todo-tag"><b>Second chances</b></div>
-          <h3>Nothing waiting</h3>
-          <p>Questions you skip in the Assistant wait here.</p>
-        </div>
+      {fresh && (
+        <>
+          <h2 className="label">Up next</h2>
+          <div className="card todo">
+            <div className="todo-tag"><b>Start here</b></div>
+            <h3>Your first guess starts your streak</h3>
+            <p>Ask the Assistant something you can probably answer, and guess before the answer shows.</p>
+            <button className="btn soft" onClick={() => onAsk(SAMPLE_QUESTION)}>Try a sample question</button>
+          </div>
+        </>
       )}
-      <GuessOff saved={saved} update={update} onDemo={onDemo} onGoal={onGoal} />
 
       <div className="tiles">
         <button className="card mini" onClick={() => setTab("you")}>
           <small>Level {lv.n}</small>
-          <b>{xp}<span> XP</span></b>
+          <b>{tf.xp.total}<span> XP</span></b>
           <Ticks value={lv.into} total={lv.size} count={16} label={`${lv.into} of ${lv.size} XP into this level`} />
-          <em>{lv.size - lv.into} XP to level {lv.n + 1}</em>
+          <em>{lv.toNext} XP to level {lv.n + 1}</em>
         </button>
         <button className="card mini" onClick={openHelp}>
-          <small>Pause passes</small>
-          <b>{saved.passes}<span> of {MAX_PASSES}</span></b>
-          <span className="passes">{Array.from({ length: MAX_PASSES }, (_, i) => <i key={i} className={i < saved.passes ? "on" : ""} />)}</span>
-          <em>{saved.passes >= MAX_PASSES ? "You hold the maximum" : `Next in ${toPass} streak ${toPass === 1 ? "day" : "days"}`}</em>
+          <small>Streak freezes</small>
+          <b>{tf.streak.freezes}<span> of {TF.streak.MAX_FREEZES}</span></b>
+          <span className="passes">{Array.from({ length: TF.streak.MAX_FREEZES }, (_, i) => <i key={i} className={i < tf.streak.freezes ? "on" : ""} />)}</span>
+          <em>{tf.streak.freezes >= TF.streak.MAX_FREEZES ? "You hold the maximum" : `Next in ${plural(toFreeze, "streak day")}`}</em>
         </button>
       </div>
+
+      {!fresh && (
+        <>
+          <h2 className="label">This week</h2>
+          <WeekStats tf={tf} today={today} />
+          <GutCard tf={tf} />
+        </>
+      )}
+
+      {wins.length > 0 && (
+        <>
+          <h2 className="label">Recent wins</h2>
+          <AttemptRows rows={wins} tag="Knew it" />
+        </>
+      )}
     </>
   );
 }
 
-function Friends({ saved, update, onDemo, onGoal, toast }: Pick<Props, "saved" | "update" | "onDemo" | "onGoal"> & { toast: (t: string) => void }) {
-  const rows = board(saved);
-  const me = rows.findIndex((r) => r.me);
-  const ahead = me > 0 ? rows[me - 1] : null;
-  const today = todayCount(saved);
-  const mine = weekGuesses(saved);
-  const team = mine + TEAM_GOAL.friendGuesses;
-  let standing = "You lead this week.";
-  if (ahead) {
-    const gap = ahead.days - rows[me].days;
-    standing = gap > 0 ? `You are ${gap} ${gap === 1 ? "day" : "days"} behind ${ahead.name}.` : `You are tied with ${ahead.name}, more guesses break the tie.`;
-  }
+function Friends({ tf, now }: Pick<Props, "tf" | "now">) {
+  const today = localDate(now);
+  const rows = [
+    ...tf.friends.filter((f) => !f.blocked && f.visibility === "board").map((f) => ({ id: f.id, name: f.name, xp: friendWeekXp(f, today), me: false })),
+    ...(tf.settings.showOnBoards ? [{ id: "me", name: "You", xp: weekXp(tf, today), me: true }] : []),
+  ].sort((a, b) => b.xp - a.xp || Number(b.me) - Number(a.me));
   return (
     <>
       <h1 className="page">Friends this week</h1>
-      <p className="lead">Ranked by days you reached the goal this week, not by XP or level, so everyone starts even on Monday. <b>{standing}</b></p>
+      <p className="lead">Ranked by XP this week. Everyone starts even on Monday.</p>
       <div className="card board">
         {rows.map((r, i) => (
-          <div key={r.name} className={`brow ${r.me ? "me" : ""}`}>
+          <div key={r.id} className={`brow ${r.me ? "me" : ""}`}>
             <span className="rank">{i + 1}</span>
             <span className="avatar">{r.name[0]}</span>
-            <span className="who">
-              <b>{r.name}</b>
-              <small>{r.streak > 0 && (r.me || r.days > 0) ? streakLabel(r.streak) : "No streak yet"}</small>
-            </span>
-            <span className="score">
-              <b>{r.days} / 7 days</b>
-              <small>{r.guesses} {r.guesses === 1 ? "guess" : "guesses"}</small>
-            </span>
+            <span className="who"><b>{r.name}</b></span>
+            <span className="score"><b>{r.xp} XP</b></span>
           </div>
         ))}
       </div>
-      <p className="fine">Resets every Monday, so a friend who joined yesterday can win this week. Friends are sample data in this prototype.</p>
-
-      <h2 className="label">Together</h2>
-      <div className="card together">
-        <div className="card-head"><b>{TEAM_GOAL.target} guesses with {TEAM_GOAL.friend}</b><span className="muted">{Math.min(team, TEAM_GOAL.target)} of {TEAM_GOAL.target}</span></div>
-        <Ticks value={team} total={TEAM_GOAL.target} count={TEAM_GOAL.target} label={`${Math.min(team, TEAM_GOAL.target)} of ${TEAM_GOAL.target} guesses`} />
-        <div className="split"><span>You: {mine}</span><span>{TEAM_GOAL.friend}: {TEAM_GOAL.friendGuesses}</span></div>
-        <p className="note">{team >= TEAM_GOAL.target ? "You both made it this week." : `A shared goal for this week, ${TEAM_GOAL.target - team} to go.`}</p>
-        <hr />
-        <div className="card-head"><b>Streak with {FRIEND_STREAK.friend}</b><span className="muted">{FRIEND_STREAK.days + (today > 0 ? 1 : 0)} days</span></div>
-        <p className="note">{today > 0 ? "You both guessed today." : `${FRIEND_STREAK.friend} guessed today. One guess from you keeps it going.`}</p>
-      </div>
-      <GuessOff saved={saved} update={update} onDemo={onDemo} onGoal={onGoal} />
-      <div className="pair">
-        <button className="btn outline" onClick={() => toast(`Question sent to ${GUESS_OFF.friend}`)}>Start a guess-off</button>
-        <button className="btn primary" onClick={() => toast("Invite link copied")}>Invite a friend</button>
-      </div>
+      <p className="fine">Friends are sample data in this prototype.</p>
     </>
   );
 }
 
-function You({ saved, onReset, openHelp, openWhy }: Pick<Props, "saved" | "onReset"> & { openHelp: () => void; openWhy: () => void }) {
-  const xp = totalXp(saved);
-  const lv = level(xp);
-  const scored = saved.guesses.filter((g) => g.match !== null);
-  const accuracy = scored.length ? Math.round(scored.reduce((sum, g) => sum + (g.match ?? 0), 0) / scored.length) : 0;
+function You({ tf, now, onReset, openHelp, openWhy }: Pick<Props, "tf" | "now" | "onReset"> & { openHelp: () => void; openWhy: () => void }) {
+  const today = localDate(now);
+  const lv = levelInfo(tf.xp.total, tf.xp.levelMax);
+  const st = strengths(tf.attempts, tf.catchUps);
   return (
     <>
       <div className="profile">
         <span className="avatar big">Y</span>
         <div>
           <h1>Level {lv.n}</h1>
-          <p>{xp} XP, {lv.size - lv.into} to level {lv.n + 1}</p>
+          <p>{tf.xp.total} XP, {lv.toNext} to level {lv.n + 1}</p>
         </div>
       </div>
       <Ticks value={lv.into} total={lv.size} count={30} label={`${lv.into} of ${lv.size} XP into this level`} />
 
       <div className="card stats">
-        <div><b>{streak(saved)}</b><small>day streak</small></div>
-        <div><b>{weekXp(saved)}</b><small>XP this week</small></div>
-        <div><b>{weekGuesses(saved)}</b><small>guesses this week</small></div>
-        <div><b>{accuracy}%</b><small>average accuracy</small></div>
+        <div><b>{tf.streak.current}</b><small>day streak</small></div>
+        <div><b>{tf.streak.best}</b><small>best streak</small></div>
+        <div><b>{weekXp(tf, today)}</b><small>XP this week</small></div>
+        <div><b>{triesIn(tf.attempts, tf.sketches, weekRange(today))}</b><small>tries this week</small></div>
       </div>
 
+      {(st.top.length > 0 || st.leaning) && (
+        <>
+          <h2 className="label">Strengths</h2>
+          <div className="card rows">
+            {st.top.map((t) => (
+              <div key={t.category} className="rule">
+                <span><b>{CATEGORY_LABEL[t.category] ?? t.category}</b><small>{plural(t.n, "graded guess", "graded guesses")}</small></span>
+                <em className="good">{percent(t.rate)}<small>right</small></em>
+              </div>
+            ))}
+            {st.leaning && (
+              <div className="rule">
+                <span><b>Leaning on AI most</b><small>{CATEGORY_LABEL[st.leaning] ?? st.leaning}</small></span>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
       <h2 className="label">Recent guesses</h2>
-      {saved.guesses.length === 0 ? (
+      {tf.attempts.length === 0 ? (
         <div className="card todo quiet"><p>Nothing yet. Ask the Assistant something and guess first.</p></div>
       ) : (
-        <div className="card rows">
-          {saved.guesses.slice(0, 6).map((g) => {
-            const verdict = g.solo ? "On your own" : g.choice ? "Your pick" : matchLabel(g.match);
-            const tone = g.solo || g.choice ? "plain" : g.match === null ? "plain" : g.match >= 80 ? "good" : g.match >= 50 ? "mid" : "off";
-            return (
-              <div key={g.id} className="rule">
-                <span><b>{g.question}</b><small>{g.guess}</small></span>
-                <em className={tone}>{verdict}<small>+{g.xp} XP</small></em>
-              </div>
-            );
-          })}
-        </div>
+        <AttemptRows rows={tf.attempts.slice(0, 6)} />
       )}
 
       <h2 className="label">About</h2>
       <div className="card rows">
-        <button className="link" onClick={openHelp}><span><b>How it works</b><small>Goal, streak, pause passes and XP</small></span><Chevron /></button>
+        <button className="link" onClick={openHelp}><span><b>How it works</b><small>Goal, streak, freezes and XP</small></span><Chevron /></button>
         <button className="link" onClick={openWhy}><span><b>Why guess first</b><small>What the research says</small></span><Chevron /></button>
       </div>
 
       <h2 className="label">Prototype data</h2>
       <div className="card rows">
-        <button className="link" onClick={() => onReset("sample")}><span><b>Load sample history</b><small>A 10-day streak with one pass</small></span></button>
+        <button className="link" onClick={() => onReset("sample")}><span><b>Load sample history</b><small>12 days of guesses with one freeze</small></span></button>
         <button className="link" onClick={() => onReset("empty")}><span><b>Start from zero</b><small>Clears guesses, skips and chats</small></span></button>
       </div>
     </>
@@ -343,11 +362,13 @@ function You({ saved, onReset, openHelp, openWhy }: Pick<Props, "saved" | "onRes
 }
 
 const EARN: Array<[string, string]> = [
-  ["Guess, then ask", `+${XP.guess}`],
-  ["Spot on", `+${XP.spotOn}`],
-  ["Close enough", `+${XP.close}`],
-  ["Confidence matched the result", `+${XP.calibrated}`],
-  ["Kept your own answer, no AI", `+${XP.solo}`],
+  ["Guess before the answer", `+${TF.xp.TRY}`],
+  ["Closeness", `up to +${TF.xp.CLOSENESS_MAX}`],
+  ["Right when Pretty sure or Certain", "x1.5 to x2"],
+  ["Certain and wrong", `−${TF.xp.MISS.CERTAIN_STAKE}`],
+  ["Hint", `−${TF.xp.HINT_COST}`],
+  ["Say it in your own words", `+${TF.xp.RESTATE_BONUS}`],
+  ["Today's goal", `+${TF.xp.DAILY_GOAL_BONUS}`],
 ];
 
 function Help() {
@@ -356,19 +377,19 @@ function Help() {
       <h2>How it works</h2>
       <div className="help">
         <section>
-          <h3>Three guesses make a day</h3>
-          <p>Before AI answers, you guess. Three guesses and today counts. Skipping is free, it just does not count, and the question waits in Second chances.</p>
+          <h3>Guess first, then see the answer</h3>
+          <p>When you ask the Assistant something you can probably answer, Think First asks for your guess. The answer is already on its way and shows as soon as you guess or skip.</p>
         </section>
         <section>
-          <h3>Streak and pause passes</h3>
-          <p>Days in a row are your streak. Every 7th streak day earns a pause pass, two at most. A pass keeps the streak on a day you pause.</p>
+          <h3>Streak and freezes</h3>
+          <p>One try a day keeps your streak, and so does a day without the Assistant. Every 7 streak days earn a freeze, two at most. A freeze covers a day you miss.</p>
         </section>
         <section>
           <h3>XP</h3>
           <div className="earn">
             {EARN.map(([what, gain]) => <div key={what}><span>{what}</span><b>{gain}</b></div>)}
           </div>
-          <p>After 10 guesses in a day each next one is worth half, so asking more never beats thinking better.</p>
+          <p>Skips cost 2, then 4, then 6 inside three hours, and today never goes below zero. Boosts unlock when your confidence matches your results. After {TF.xp.DAILY_SOFT_CAP_TRIES} guesses in a day each next one is worth half.</p>
         </section>
       </div>
     </>
@@ -399,13 +420,8 @@ function Why() {
 }
 
 export default function ThinkFirstApp(props: Props) {
-  const { saved, tab, setTab } = props;
+  const { tf, now, tab, setTab } = props;
   const [info, setInfo] = useState<"help" | "why" | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const toast = (t: string) => {
-    setNote(t);
-    window.setTimeout(() => setNote(null), 1800);
-  };
 
   return (
     <section className="screen tf">
@@ -420,8 +436,8 @@ export default function ThinkFirstApp(props: Props) {
 
       <div className="scroll" key={tab}>
         {tab === "today" && <Today {...props} openHelp={() => setInfo("help")} />}
-        {tab === "friends" && <Friends saved={saved} update={props.update} onDemo={props.onDemo} onGoal={props.onGoal} toast={toast} />}
-        {tab === "you" && <You saved={saved} onReset={props.onReset} openHelp={() => setInfo("help")} openWhy={() => setInfo("why")} />}
+        {tab === "friends" && <Friends tf={tf} now={now} />}
+        {tab === "you" && <You tf={tf} now={now} onReset={props.onReset} openHelp={() => setInfo("help")} openWhy={() => setInfo("why")} />}
       </div>
 
       <div className="tabdock">
@@ -436,7 +452,7 @@ export default function ThinkFirstApp(props: Props) {
             );
           })}
         </nav>
-        <button className="fab" aria-label="Ask the Assistant" onClick={props.onAsk}><Plus /></button>
+        <button className="fab" aria-label="Ask the Assistant" onClick={() => props.onAsk()}><Plus /></button>
       </div>
 
       {info && (
@@ -449,7 +465,6 @@ export default function ThinkFirstApp(props: Props) {
           </div>
         </>
       )}
-      {note && <div className="toast">{note}</div>}
     </section>
   );
 }

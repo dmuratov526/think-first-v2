@@ -49,3 +49,17 @@ All changes from the mechanics update (`THINK_FIRST_MECHANICS.md`). The visual d
 - Sketch card above the composer for big questions, "Guess first?" chip from a typing prefetch, catch-up saving, the pause offer, Rush mode from the header menu, "Quiet until X" bar.
 - The home widget line comes from `widgetLine`.
 - Removed: the solo flow, the no-pass modal, the Second chances chip, `/api/gate` and `gate()`.
+
+## Milestone 4: home stats, widget states, reminder
+
+- `ThinkFirstApp.tsx` now reads the new store. The first version's data module (`lib/store.ts`), `lib/ask.ts` and `lib/demo.ts` are gone; their data was migrated in Milestone 0.
+- Today: the hero shows tries left against the chosen goal (1, 3 or 5), the streak line ("One try keeps your {n}-day streak", "Day 1 of a new streak, best: N days", "Quiet until X") and the last 14 days in two rows of the existing week strip (Check for a try day, Bulb for an AI-free day, Shield for a freeze, Retry for a repair).
+- Tiles: level with progress, and "Streak freezes" (was Pause passes) with days to the next one.
+- This week: brain-first rate with the change from last week, hit rate with the close share, knew it, tries; the Gut Score card with tier and insight; recent wins.
+- Day-1 empty state: "Your first guess starts your streak" with a button that opens the Assistant and sends the sample question.
+- You: streak, best streak, XP and tries this week, strengths and "Leaning on AI most", recent guesses with verdicts. How it works shows the new rules.
+- Home widget: the big line comes from `widgetLine` (no streak, active, AI-free today, one quick guess, quiet until).
+- Reminder: once a day at the chosen time (default 20:00), only if the Assistant was opened that day without a try, as the existing toast.
+- `demo/seed.ts`: a deterministic 12-day history (with a freeze day and Gut Score scenarios) behind "Load sample history".
+- One CSS line: `.week + .week` spacing for the second calendar row.
+- 148 tests.

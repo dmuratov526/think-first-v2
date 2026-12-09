@@ -119,9 +119,12 @@ type Props = {
   openThinkFirst: () => void;
   demoLabel: boolean;
   setDemoLabel: (v: boolean) => void;
+  /** A question to send in a new chat as soon as the Assistant opens. */
+  startWith?: { text: string; key: number } | null;
+  onStarted?: () => void;
 };
 
-export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, setDemoLabel }: Props) {
+export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, setDemoLabel, startWith, onStarted }: Props) {
   const [chats, setChats] = useState<Chats>(loadChats);
   const chatsRef = useRef(chats);
   useEffect(() => {
@@ -258,11 +261,12 @@ export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, s
   // ───────── sending ─────────
 
   /** Enter in the composer (Section 6). Every Think First step fails open: the message just sends. */
-  async function submit(text = input, opts: { forceGuess?: boolean } = {}) {
+  async function submit(text = input, opts: { forceGuess?: boolean; newChat?: boolean } = {}) {
     const q = text.trim();
     if (!q || busy || flow || sketch) return;
-    const existing = currentId && chatMsgs(currentId).some((m) => m.role === "user") ? currentId : null;
-    const chatId = currentId ?? uid();
+    const base = opts.newChat ? null : currentId;
+    const existing = base && chatMsgs(base).some((m) => m.role === "user") ? base : null;
+    const chatId = base ?? uid();
     const previous = lastUserText(existing);
     const lastAt = lastMessageAt(existing);
     setInput("");
@@ -524,6 +528,15 @@ export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, s
       }
     }, TF.triage.PREFETCH_PAUSE_MS);
   }
+
+  // The day-1 sample question: sent once in a new chat.
+  const started = useRef<number | null>(null);
+  useEffect(() => {
+    if (!startWith || started.current === startWith.key) return;
+    started.current = startWith.key;
+    onStarted?.();
+    void submit(startWith.text, { newChat: true });
+  });
 
   // Esc on the Guess card is a skip; on the other sheets it closes them.
   useEffect(() => {

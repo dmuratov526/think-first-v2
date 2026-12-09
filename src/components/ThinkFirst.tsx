@@ -8,11 +8,11 @@ import Assistant from "@/components/Assistant";
 import ThinkFirstApp, { type Tab } from "@/components/ThinkFirstApp";
 import * as A from "@/lib/thinkfirst/actions";
 import { levelInfo } from "@/lib/thinkfirst/levels";
-import { dispatch, onNotes, useTF } from "@/lib/thinkfirst/store";
+import { seedHistory } from "@/lib/thinkfirst/demo/seed";
+import { CHAT_KEY, dispatch, onNotes, replaceState, useTF } from "@/lib/thinkfirst/store";
 import { widgetLine } from "@/lib/thinkfirst/streak";
 import { clock, clockTime, localDate, minutesOfDay } from "@/lib/thinkfirst/time";
 import type { TFState } from "@/lib/thinkfirst/types";
-import { EMPTY, load, sampleData, save, type Saved } from "@/lib/store";
 
 /** The app's clock (time travel included), ticking every second while the page is open. */
 function useClock(): number {
@@ -53,12 +53,8 @@ function Loaded({ tf }: { tf: TFState }) {
   const [demoLabel, setDemoLabel] = useState(false);
   const [party, setParty] = useState(0);
   const [note, setNote] = useState<string | null>(null);
-  // The Think First tabs still read the first version's data until they move to the new engine.
-  const [saved, setSaved] = useState<Saved>(load);
-
-  useEffect(() => {
-    save(saved);
-  }, [saved]);
+  // A question to send as soon as the Assistant opens (the day-1 sample question).
+  const [startWith, setStartWith] = useState<{ text: string; key: number } | null>(null);
 
   function toast(text: string) {
     setNote(text);
@@ -79,7 +75,15 @@ function Loaded({ tf }: { tf: TFState }) {
   // Close out past days, end expired pauses and roll the weekly quest: on open and every minute.
   const minute = Math.floor(now / 60_000);
   useEffect(() => {
-    if (now) dispatch((s, n) => A.sync(s, n));
+    if (!now) return;
+    dispatch((s, n) => A.sync(s, n));
+    // The daily reminder (Section 11): once, at the chosen time, only if the Assistant was opened without a try.
+    // Its text goes out as a store note, which the note listener above turns into a toast.
+    dispatch((s, n) => {
+      if (!A.reminderDue(s, n)) return s;
+      const text = s.streak.current > 0 ? `Got a minute? One quick guess keeps your ${s.streak.current}-day streak.` : "Got a minute? One quick guess starts your streak.";
+      return { state: A.reminderShown(s, n), notes: [{ text }] };
+    });
   }, [minute]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function open(next: "assistant" | "thinkfirst", fromChat = false) {
@@ -116,27 +120,40 @@ function Loaded({ tf }: { tf: TFState }) {
       {screen === "thinkfirst" && (
         <div className={appClass}>
           <ThinkFirstApp
-            saved={saved}
-            update={setSaved}
-            onDemo={() => setDemoLabel(true)}
-            onGoal={() => setParty((p) => p + 1)}
+            tf={tf}
+            now={now}
             tab={tfTab}
             setTab={setTfTab}
-            onAsk={() => open("assistant")}
+            toast={toast}
+            onAsk={(question) => {
+              if (question) setStartWith({ text: question, key: Date.now() });
+              open("assistant");
+            }}
             onBack={cameFromChat ? () => open("assistant") : undefined}
-            onSecondChances={() => {}}
-            onReset={(kind) => setSaved(kind === "sample" ? sampleData() : EMPTY)}
+            onReset={(kind) => {
+              const n = clock.now();
+              if (kind === "sample") replaceState(seedHistory(n));
+              else {
+                replaceState(A.emptyState(n));
+                try {
+                  window.localStorage.removeItem(CHAT_KEY);
+                } catch {
+                  // Nothing saved to clear.
+                }
+              }
+              toast(kind === "sample" ? "Sample history loaded" : "Started from zero");
+            }}
           />
         </div>
       )}
 
       {screen === "assistant" && (
         <div className={appClass}>
-          <Assistant tf={tf} now={now} toast={toast} openThinkFirst={() => open("thinkfirst", true)} demoLabel={demoLabel} setDemoLabel={setDemoLabel} />
+          <Assistant tf={tf} now={now} toast={toast} openThinkFirst={() => open("thinkfirst", true)} demoLabel={demoLabel} setDemoLabel={setDemoLabel} startWith={startWith} onStarted={() => setStartWith(null)} />
         </div>
       )}
 
-      {note && screen !== "thinkfirst" && <div className="toast" role="status">{note}</div>}
+      {note && <div className="toast" role="status">{note}</div>}
       {party > 0 && <div className="party" key={party}><Confetti /></div>}
     </Phone>
   );
