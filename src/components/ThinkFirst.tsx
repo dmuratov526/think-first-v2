@@ -5,7 +5,11 @@ import { Phone } from "@/components/Phone";
 import HomeScreen from "@/components/HomeScreen";
 import Confetti from "@/components/Confetti";
 import Assistant from "@/components/Assistant";
-import ThinkFirstApp, { type Tab } from "@/components/ThinkFirstApp";
+import CalendarApp from "@/components/CalendarApp";
+import Onboarding from "@/components/Onboarding";
+import Recap from "@/components/Recap";
+import WarmUp from "@/components/WarmUp";
+import ThinkFirstApp, { SAMPLE_QUESTION, type Tab } from "@/components/ThinkFirstApp";
 import * as A from "@/lib/thinkfirst/actions";
 import { levelInfo } from "@/lib/thinkfirst/levels";
 import { seedHistory } from "@/lib/thinkfirst/demo/seed";
@@ -44,7 +48,7 @@ export default function ThinkFirst() {
 
 function Loaded({ tf }: { tf: TFState }) {
   const now = useClock();
-  const [screen, setScreen] = useState<"home" | "assistant" | "thinkfirst">("home");
+  const [screen, setScreen] = useState<"home" | "assistant" | "thinkfirst" | "calendar">("home");
   const [opening, setOpening] = useState(false);
   // Think First opened from the Assistant goes back to the Assistant. Back never leaves an app: only the home indicator does.
   const [cameFromChat, setCameFromChat] = useState(false);
@@ -55,6 +59,9 @@ function Loaded({ tf }: { tf: TFState }) {
   const [note, setNote] = useState<string | null>(null);
   // A question to send as soon as the Assistant opens (the day-1 sample question).
   const [startWith, setStartWith] = useState<{ text: string; key: number } | null>(null);
+  const [warmup, setWarmup] = useState(false);
+  // The recap week closed this session, so it doesn't reopen before it is marked seen.
+  const [recapClosed, setRecapClosed] = useState<string | null>(null);
 
   function toast(text: string) {
     setNote(text);
@@ -80,6 +87,13 @@ function Loaded({ tf }: { tf: TFState }) {
     // The daily reminder (Section 11): once, at the chosen time, only if the Assistant was opened without a try.
     // Simulated friends may nudge after 18:00 without credit (Section 15).
     dispatch((s, n) => A.maybeReceiveNudge(s, n));
+    // The sample Calendar event, and the Warm-up reminder an hour before an interview or quiz.
+    dispatch((s, n) => A.seedCalendar(s, n));
+    dispatch((s, n) => {
+      const e = A.warmupReminder(s, n);
+      if (!e) return s;
+      return { state: A.markWarmupReminder(s, e.id), notes: [{ text: `${e.title} within the hour. A 5-minute warm-up in Think First?` }] };
+    });
     // Its text goes out as a store note, which the note listener above turns into a toast.
     dispatch((s, n) => {
       if (!A.reminderDue(s, n)) return s;
@@ -88,7 +102,7 @@ function Loaded({ tf }: { tf: TFState }) {
     });
   }, [minute]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function open(next: "assistant" | "thinkfirst", fromChat = false) {
+  function open(next: "assistant" | "thinkfirst" | "calendar", fromChat = false) {
     setCameFromChat(fromChat);
     setScreen(next);
     setOpening(true);
@@ -104,6 +118,7 @@ function Loaded({ tf }: { tf: TFState }) {
     }, 220);
   }
 
+  const recapWeek = A.recapDue(tf, now);
   const appClass = `app-screen ${opening ? "opening" : ""} ${closing ? "closing" : ""}`;
   const todayRec = A.dayOf(tf, localDate(now));
   const lvl = levelInfo(tf.xp.total, tf.xp.levelMax);
@@ -115,6 +130,7 @@ function Loaded({ tf }: { tf: TFState }) {
         <HomeScreen
           openAssistant={() => open("assistant")}
           openThinkFirst={() => open("thinkfirst")}
+          openCalendar={() => open("calendar")}
           widget={{ streak: tf.streak.current, today: todayRec.tries, goal: tf.settings.dailyGoal, passes: tf.streak.freezes, xp: tf.xp.total, level: lvl.n, line: line.big }}
         />
       )}
@@ -132,6 +148,7 @@ function Loaded({ tf }: { tf: TFState }) {
               open("assistant");
             }}
             onBack={cameFromChat ? () => open("assistant") : undefined}
+            onWarmup={() => setWarmup(true)}
             onReset={(kind) => {
               const n = clock.now();
               if (kind === "sample") replaceState(seedHistory(n));
@@ -153,6 +170,26 @@ function Loaded({ tf }: { tf: TFState }) {
         <div className={appClass}>
           <Assistant tf={tf} now={now} toast={toast} openThinkFirst={() => open("thinkfirst", true)} demoLabel={demoLabel} setDemoLabel={setDemoLabel} startWith={startWith} onStarted={() => setStartWith(null)} />
         </div>
+      )}
+
+      {screen === "calendar" && (
+        <div className={appClass}>
+          <CalendarApp tf={tf} now={now} onBack={goHome} />
+        </div>
+      )}
+
+      {screen === "thinkfirst" && warmup && <WarmUp tf={tf} onClose={() => setWarmup(false)} />}
+      {screen === "thinkfirst" && !warmup && tf.onboarding.done && recapWeek && recapWeek !== recapClosed && (
+        <Recap tf={tf} ws={recapWeek} onClose={() => setRecapClosed(recapWeek)} />
+      )}
+      {(screen === "thinkfirst" || screen === "assistant") && !tf.onboarding.done && (
+        <Onboarding
+          onDone={() => {
+            // The first sample question, in the Assistant.
+            setStartWith({ text: SAMPLE_QUESTION, key: Date.now() });
+            if (screen !== "assistant") open("assistant");
+          }}
+        />
       )}
 
       {note && <div className="toast" role="status">{note}</div>}

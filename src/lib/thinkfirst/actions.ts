@@ -9,7 +9,7 @@ import { levelFor } from "./levels";
 import * as skipsEngine from "./skips";
 import { addFreeze, canRepair, closeOut, creditToday, emptyDay, EMPTY_STREAK, repair, type StreakNote } from "./streak";
 import { normalizeText } from "./triage/localFilter";
-import { addDays, clockTime, daysBetween, DAY, HOUR, localDate, minutesOfDay, uid, weekStart } from "./time";
+import { addDays, clockTime, daysBetween, DAY, HOUR, localDate, minutesOfDay, startOfDate, uid, weekStart } from "./time";
 import { applyFloor, guessXp, historyFor, sketchXp, tryOnlyXp } from "./xp";
 import type {
   AnswerType, AttemptRecord, CatchUpCard, Confidence, DayRecord, EventType, GradeResult, Settings, TFEvent, TFState,
@@ -425,7 +425,7 @@ export function muteCategory(s: TFState, now: number, category: string): TFState
 
 // ───────── Warm-up ─────────
 
-export function useCatchUps(s: TFState, ids: string[], now: number): TFState {
+export function markCatchUpsUsed(s: TFState, ids: string[], now: number): TFState {
   const t = today(now);
   return { ...s, catchUps: s.catchUps.map((c) => (ids.includes(c.id) ? { ...c, usedInWarmup: t } : c)) };
 }
@@ -624,6 +624,13 @@ export function reminderShown(s: TFState, now: number): TFState {
 /** A Calendar event with "interview" or "quiz" starting within the hour and not yet reminded. */
 export function warmupReminder(s: TFState, now: number) {
   return s.calendar.find((e) => /interview|quiz/i.test(e.title) && e.at > now && e.at - now <= HOUR && !s.warmupReminderShown.includes(e.id)) ?? null;
+}
+
+/** The sample event in the phone's Calendar app (Section 14.3): an interview tomorrow at 10:00, added once. */
+export function seedCalendar(s: TFState, now: number): TFState {
+  if (s.calendar.length > 0) return s;
+  const at = startOfDate(addDays(today(now), 1)) + 10 * HOUR;
+  return { ...s, calendar: [{ id: "cal-interview", title: "Interview with Northwind", at }] };
 }
 
 export function markWarmupReminder(s: TFState, id: string): TFState {

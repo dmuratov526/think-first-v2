@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Friends from "@/components/Friends";
+import Settings from "@/components/Settings";
 import { Back, Bulb, Check, Chevron, Help as HelpIcon, Plus, Retry, Shield, TabIcon } from "@/components/icons";
 import * as A from "@/lib/thinkfirst/actions";
 import { CATEGORY_LABEL, TF } from "@/lib/thinkfirst/config";
@@ -9,7 +10,7 @@ import { gutScore } from "@/lib/thinkfirst/gut";
 import { levelInfo } from "@/lib/thinkfirst/levels";
 import { brainFirstRate, hitRate, knewIt, percent, recentWins, strengths, triesIn, weekRange } from "@/lib/thinkfirst/stats";
 import { streakCalendar, streakLabel, type CalendarDay } from "@/lib/thinkfirst/streak";
-import { clockTime, localDate, weekdayOf } from "@/lib/thinkfirst/time";
+import { addDays, clockTime, HOUR, localDate, startOfDate, weekdayOf } from "@/lib/thinkfirst/time";
 import type { AttemptRecord, TFState } from "@/lib/thinkfirst/types";
 import { CONFIDENCE_LABEL, CONFIDENCES } from "@/lib/thinkfirst/types";
 
@@ -26,6 +27,8 @@ type Props = {
   onAsk: (question?: string) => void;
   onReset: (kind: "sample" | "empty") => void;
   toast: (text: string) => void;
+  onWarmup: () => void;
+  openDemo?: () => void;
 };
 
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -218,12 +221,13 @@ function AttemptRows({ rows, tag }: { rows: AttemptRecord[]; tag?: string }) {
   );
 }
 
-function Today({ tf, now, setTab, onAsk, openHelp }: Props & { openHelp: () => void }) {
+function Today({ tf, now, setTab, onAsk, onWarmup, openHelp }: Props & { openHelp: () => void }) {
   const today = localDate(now);
   const lv = levelInfo(tf.xp.total, tf.xp.levelMax);
   const fresh = tf.attempts.length === 0 && tf.streak.best === 0;
   const toFreeze = TF.streak.FREEZE_EVERY_DAYS - (tf.streak.current % TF.streak.FREEZE_EVERY_DAYS);
   const wins = recentWins(tf.attempts);
+  const repair = A.repairOpen(tf, now) && tf.streak.brokenOn ? startOfDate(addDays(tf.streak.brokenOn, 1)) + TF.streak.REPAIR_WINDOW_HOURS * HOUR : null;
   return (
     <>
       <Hero tf={tf} now={now} />
@@ -236,6 +240,27 @@ function Today({ tf, now, setTab, onAsk, openHelp }: Props & { openHelp: () => v
             <h3>Your first guess starts your streak</h3>
             <p>Ask the Assistant something you can probably answer, and guess before the answer shows.</p>
             <button className="btn soft" onClick={() => onAsk(SAMPLE_QUESTION)}>Try a sample question</button>
+          </div>
+        </>
+      )}
+
+      {!fresh && (
+        <>
+          <h2 className="label">Up next</h2>
+          <div className="card todo">
+            <div className="todo-tag"><b>Warm-up</b><em>{repair ? "Repairs your streak" : "5 questions"}</em></div>
+            {repair ? (
+              <>
+                <h3>Get your {tf.streak.brokenStreak}-day streak back</h3>
+                <p>Finish a 5-question warm-up by {new Date(repair).toLocaleDateString("en-US", { weekday: "long" })} {clockTime(repair)}.</p>
+              </>
+            ) : (
+              <>
+                <h3>Interview or quiz soon?</h3>
+                <p>5-minute warm-up from your recent questions.</p>
+              </>
+            )}
+            <button className="btn soft" onClick={onWarmup}>Start warm-up</button>
           </div>
         </>
       )}
@@ -273,7 +298,7 @@ function Today({ tf, now, setTab, onAsk, openHelp }: Props & { openHelp: () => v
   );
 }
 
-function You({ tf, now, onReset, openHelp, openWhy }: Pick<Props, "tf" | "now" | "onReset"> & { openHelp: () => void; openWhy: () => void }) {
+function You({ tf, now, onReset, toast, openDemo, openHelp, openWhy }: Pick<Props, "tf" | "now" | "onReset" | "toast" | "openDemo"> & { openHelp: () => void; openWhy: () => void }) {
   const today = localDate(now);
   const lv = levelInfo(tf.xp.total, tf.xp.levelMax);
   const st = strengths(tf.attempts, tf.catchUps);
@@ -320,6 +345,8 @@ function You({ tf, now, onReset, openHelp, openWhy }: Pick<Props, "tf" | "now" |
       ) : (
         <AttemptRows rows={tf.attempts.slice(0, 6)} />
       )}
+
+      <Settings tf={tf} now={now} toast={toast} openDemo={openDemo} />
 
       <h2 className="label">About</h2>
       <div className="card rows">
@@ -412,7 +439,7 @@ export default function ThinkFirstApp(props: Props) {
       <div className="scroll" key={tab}>
         {tab === "today" && <Today {...props} openHelp={() => setInfo("help")} />}
         {tab === "friends" && <Friends tf={tf} now={now} toast={props.toast} weekXp={weekXp(tf, localDate(now))} Ticks={Ticks} />}
-        {tab === "you" && <You tf={tf} now={now} onReset={props.onReset} openHelp={() => setInfo("help")} openWhy={() => setInfo("why")} />}
+        {tab === "you" && <You tf={tf} now={now} onReset={props.onReset} toast={props.toast} openDemo={props.openDemo} openHelp={() => setInfo("help")} openWhy={() => setInfo("why")} />}
       </div>
 
       <div className="tabdock">

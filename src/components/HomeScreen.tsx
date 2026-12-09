@@ -20,7 +20,7 @@ function Icon({ app }: { app: App }) {
 
 const svg = (children: ReactNode) => <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">{children}</svg>;
 
-export default function HomeScreen({ openAssistant, openThinkFirst, widget }: { openAssistant: () => void; openThinkFirst: () => void; widget: WidgetData }) {
+export default function HomeScreen({ openAssistant, openThinkFirst, openCalendar, widget }: { openAssistant: () => void; openThinkFirst: () => void; openCalendar?: () => void; widget: WidgetData }) {
   // The date is read on the client only, so the server render stays stable.
   const stamp = useSyncExternalStore(
     () => () => {},
@@ -32,7 +32,7 @@ export default function HomeScreen({ openAssistant, openThinkFirst, widget }: { 
   // Decorative apps are drawn in the same black and white as the two working ones.
   const apps: App[] = [
     { name: "Messages", tone: "mid", glyph: svg(<path {...S} d="M27 15c0 5-5 9-11 9-1.4 0-2.7-.2-3.9-.6L6 25l1.6-4.2C6 19.2 5 17.2 5 15c0-5 5-9 11-9s11 4 11 9Z" />) },
-    { name: "Calendar", tone: "light", glyph: svg(<><text x="16" y="12" fontSize="6.5" fill="#8a8a87" textAnchor="middle" fontWeight="700">{weekday}</text><text x="16" y="26" fontSize="14" fill="currentColor" textAnchor="middle" fontWeight="600">{dayOfMonth}</text></>) },
+    { name: "Calendar", tone: "light", glyph: svg(<><text x="16" y="12" fontSize="6.5" fill="#8a8a87" textAnchor="middle" fontWeight="700">{weekday}</text><text x="16" y="26" fontSize="14" fill="currentColor" textAnchor="middle" fontWeight="600">{dayOfMonth}</text></>), onOpen: openCalendar },
     { name: "Photos", tone: "mid", glyph: svg(<><rect x="5" y="7" width="22" height="18" rx="4" {...S} /><circle cx="12" cy="13" r="2.2" {...S} /><path {...S} d="m6 22 6-5 4 3 4-4 6 5" /></>) },
     { name: "Camera", tone: "mid", glyph: svg(<><rect x="5" y="10" width="22" height="15" rx="4" {...S} /><circle cx="16" cy="17.5" r="4.2" {...S} /><path {...S} d="M12 10l1.5-3h5l1.5 3" /></>) },
     { name: "Maps", tone: "mid", glyph: svg(<path {...S} d="M5 9l7-3 8 3 7-3v17l-7 3-8-3-7 3V9Zm7-3v17m8-14v17" />) },

@@ -6,6 +6,7 @@ import { Back, Book, Chat, Check, Chevron, Dots, Flame, Help, Retry, Up } from "
 import * as A from "@/lib/thinkfirst/actions";
 import * as api from "@/lib/thinkfirst/client";
 import { CATEGORY_LABEL, TF } from "@/lib/thinkfirst/config";
+import { demoTriage } from "@/lib/thinkfirst/demo/demoGrader";
 import { isGenuineSketch, isNonAttempt, looksPasted, mergeSketch } from "@/lib/thinkfirst/guess";
 import { nextSkipCost, type PauseDuration } from "@/lib/thinkfirst/skips";
 import { streakLabel } from "@/lib/thinkfirst/streak";
@@ -261,7 +262,7 @@ export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, s
   // ───────── sending ─────────
 
   /** Enter in the composer (Section 6). Every Think First step fails open: the message just sends. */
-  async function submit(text = input, opts: { forceGuess?: boolean; newChat?: boolean } = {}) {
+  async function submit(text = input, opts: { forceGuess?: boolean; newChat?: boolean; sample?: boolean } = {}) {
     const q = text.trim();
     if (!q || busy || flow || sketch) return;
     const base = opts.newChat ? null : currentId;
@@ -279,7 +280,8 @@ export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, s
     if (local && !opts.forceGuess) return void sendPlain(chatId, q);
 
     setBusyId(chatId);
-    const triage = await api.triageForSend(q, previous, { muted: tf.settings.mutedCategories, demo });
+    // The onboarding sample question is known, so its card never waits on (or loses to) a slow triage call.
+    const triage = opts.sample ? demoTriage(q) : await api.triageForSend(q, previous, { muted: tf.settings.mutedCategories, demo });
     setBusyId(null);
     if (!triage) {
       // Fail open: no card, no cost.
@@ -304,6 +306,7 @@ export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, s
     });
     const legacy = s.settings.legacyGuessOnEveryMessage && s.onboarding.done && !A.isPaused(s, n) && triage.route !== "quiet";
 
+    if (opts.sample && triage.route === "guess") return openGuess(chatId, q, triage, "card");
     if (opts.forceGuess || legacy || (fresh && gate.ok && triage.route === "guess")) {
       if (triage.route === "sketch" && !opts.forceGuess && fresh && gate.ok) return openSketch(chatId, q);
       return openGuess(chatId, q, triage, opts.forceGuess ? "chip" : legacy && !(fresh && gate.ok) ? "legacy" : "card");
@@ -535,7 +538,7 @@ export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, s
     if (!startWith || started.current === startWith.key) return;
     started.current = startWith.key;
     onStarted?.();
-    void submit(startWith.text, { newChat: true });
+    void submit(startWith.text, { newChat: true, sample: true });
   });
 
   // Esc on the Guess card is a skip; on the other sheets it closes them.

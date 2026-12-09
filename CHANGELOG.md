@@ -75,3 +75,13 @@ All changes from the mechanics update (`THINK_FIRST_MECHANICS.md`). The visual d
 - Add a friend (username search over the seeded friends, invite link copy, QR placeholder) and Invite a friend. With no friends: the "Thinking is better together" invite card and a solo weekly count.
 - The guess-off and the old shared goal are gone: friends never see questions or guesses.
 - One CSS line: `.link > span.muted-n { flex: none; }` so On/Off and short values sit at the row's end.
+
+## Milestone 6: Warm-up, recap, onboarding, settings
+
+- Warm-up (`components/WarmUp.tsx`, `lib/thinkfirst/warmup.ts`) in the modal the Second chances flow used: pick a topic (Mixed, then categories with counts), five questions (catch-up cards first seen a day or more ago, then recent guesses, then fixtures), the same guess and confidence steps, no skip costs, a hint after the first miss and then the answer, a summary with score out of 5 and XP. Finishing gives +20 and repairs a streak broken within 48 hours (once every 30 days). The Today tab has the Warm-up entry ("Interview or quiz soon?") and shows the repair deadline when one is open.
+- Calendar: the home screen Calendar app opens a plain event list (`components/CalendarApp.tsx`). One sample event, "Interview with Northwind", is added tomorrow at 10:00; an hour before it a toast suggests a warm-up.
+- Weekly recap (`components/Recap.tsx`): five steps in the modal (tries, right and brain-first change; three things you knew; Gut Score change and insight; quest result and board place; the 1 to 5 check-in). Open from Sunday 18:00, again on Monday if unseen.
+- Onboarding (`components/Onboarding.tsx`): what Think First does, the daily goal (1, 3, 5) with "Commit to my goal", the Section 19 disclosure with a 13+ check and "I'm in", then the Assistant opens with "What's the capital of Australia?". The sample question uses its fixture triage, so its Guess card never loses to a slow triage call.
+- Settings on the You tab (`components/Settings.tsx`): guess cards, daily goal, reminder and its time, quiet hours, Rush mode, confidence control, no timers, muted topics, show me on boards, friend nudges, guess card on every message; Export my data (JSON) and Delete everything (with a confirm).
+- `actions.useCatchUps` is now `markCatchUpsUsed` (the hooks lint rule read it as a hook). New `actions.seedCalendar`.
+- 151 tests.
