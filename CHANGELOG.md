@@ -136,3 +136,7 @@ All changes from the mechanics update (`THINK_FIRST_MECHANICS.md`). The visual d
 - Muted topics are applied when a triage result is read, not baked into the prefetch cache, so unmuting works without a reload.
 - The muted chip on a reveal now has Undo; the toast says where else to undo ("Undo here or in You > Settings").
 - Checked in Chrome: with general knowledge muted, a slow-triage cooking question still gets a card; Mute then Undo works; 8 new chats in a row, each skipped, all got a card (backoff turns on after 7 skips, as specified).
+
+## Fix: hint, on-track and second look failed with a live AI
+
+- With OpenAI, the hint, Sketch on-track check and "I was right" second look always failed at once ("No hint this time. Go with your gut."): JSON mode needs the word "JSON" in the prompt and those three prompts did not say it. They now say "Return ONLY JSON". A test checks every system prompt.
