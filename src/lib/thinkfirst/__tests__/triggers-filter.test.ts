@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { canShowCard, canShowChip, dailyCap, inQuietHours, isFreshThought, shouldBackOff } from "../triggers";
-import { localFilter, textHash } from "../triage/localFilter";
+import { canShowCard, canShowChip, chatReady, dailyCap, inQuietHours, shouldBackOff } from "../triggers";
+import { localFilter, stripChatter, textHash } from "../triage/localFilter";
 import { isGenuineSketch, isNonAttempt, looksPasted, mergeSketch } from "../guess";
 import { gutScore } from "../gut";
 import { brainFirstRate, hitRate, strengths, weekRange } from "../stats";
@@ -8,21 +8,21 @@ import { HOUR, MINUTE, startOfDate } from "../time";
 import type { AttemptRecord, Confidence, Verdict } from "../types";
 
 const now = startOfDate("2026-12-09") + 10 * HOUR;
-const gate = { cardsEnabled: true, onboardingDone: true, paused: false, quietHours: false, lastCardAt: null, cardsToday: 0, backoffUntil: null, route: "guess" as const, now };
+const gate = { cardsEnabled: true, onboardingDone: true, paused: false, quietHours: false, chatCardAt: null, cardsToday: 0, backoffUntil: null, route: "guess" as const, now };
 
 describe("triggers (Section 6)", () => {
-  it("fresh thought: first message, topic shift or 30 idle minutes", () => {
-    expect(isFreshThought({ isFirstInThread: true, isNewTopic: false, lastMessageAt: now, now })).toBe(true);
-    expect(isFreshThought({ isFirstInThread: false, isNewTopic: true, lastMessageAt: now, now })).toBe(true);
-    expect(isFreshThought({ isFirstInThread: false, isNewTopic: false, lastMessageAt: now - 29 * MINUTE, now })).toBe(false);
-    expect(isFreshThought({ isFirstInThread: false, isNewTopic: false, lastMessageAt: now - 30 * MINUTE, now })).toBe(true);
+  it("a chat with no card yet is ready; after a card it waits 5 minutes", () => {
+    expect(chatReady(null, now)).toBe(true);
+    expect(chatReady(now - 4 * MINUTE, now)).toBe(false);
+    expect(chatReady(now - 5 * MINUTE, now)).toBe(true);
   });
-  it("gap of 3 minutes and a daily cap of 10", () => {
+  it("5 minutes per chat and a daily cap of 30", () => {
     expect(canShowCard(gate).ok).toBe(true);
-    expect(canShowCard({ ...gate, lastCardAt: now - 2 * MINUTE }).ok).toBe(false);
-    expect(canShowCard({ ...gate, lastCardAt: now - 3 * MINUTE }).ok).toBe(true);
-    expect(canShowCard({ ...gate, cardsToday: 10 }).ok).toBe(false);
-    expect(canShowCard({ ...gate, cardsToday: 5, backoffUntil: now + HOUR }).ok).toBe(false);
+    expect(canShowCard({ ...gate, chatCardAt: now - 4 * MINUTE }).ok).toBe(false);
+    expect(canShowCard({ ...gate, chatCardAt: now - 5 * MINUTE }).ok).toBe(true);
+    expect(canShowCard({ ...gate, cardsToday: 29 }).ok).toBe(true);
+    expect(canShowCard({ ...gate, cardsToday: 30 }).ok).toBe(false);
+    expect(canShowCard({ ...gate, cardsToday: 15, backoffUntil: now + HOUR }).ok).toBe(false);
     expect(canShowCard({ ...gate, paused: true }).ok).toBe(false);
     expect(canShowCard({ ...gate, onboardingDone: false }).ok).toBe(false);
     expect(canShowCard({ ...gate, route: "quiet" }).ok).toBe(false);
@@ -32,8 +32,8 @@ describe("triggers (Section 6)", () => {
     expect(shouldBackOff(cards(7))).toBe(false);
     expect(shouldBackOff(cards(8))).toBe(true);
     expect(shouldBackOff(cards(8).slice(0, 9))).toBe(false);
-    expect(dailyCap(now + 1, now)).toBe(5);
-    expect(dailyCap(now - 1, now)).toBe(10);
+    expect(dailyCap(now + 1, now)).toBe(15);
+    expect(dailyCap(now - 1, now)).toBe(30);
   });
   it("quiet hours wrap past midnight", () => {
     const q = { on: true, from: "22:00", to: "07:00" };
@@ -53,6 +53,9 @@ describe("local filter (Section 7.1)", () => {
   it.each([
     ["hi", "too short"],
     ["thanks so much!", "greeting or thanks"],
+    ["hello. how is it going", "greeting or thanks"],
+    ["hey, how are you?", "greeting or thanks"],
+    ["im good, you?", "greeting or thanks"],
     ["make it shorter", "follow-up"],
     ["why?", "too short"],
     ["explain more please", null],
@@ -143,5 +146,16 @@ describe("Gut Score and stats (Section 13)", () => {
     const s = strengths(list, [{ id: "c", question: "q", answer: "a", category: "grammar", firstSeen: "2026-12-01" }]);
     expect(s.top.map((t) => t.category)).toEqual(["cooking"]);
     expect(s.leaning).toBe("grammar");
+  });
+});
+
+describe("greetings in front of a question", () => {
+  it("strips a leading greeting and keeps the question", () => {
+    expect(stripChatter("im good. how to say hello in french")).toBe("how to say hello in french");
+    expect(stripChatter("Hi! Hey, what's the capital of Canada?")).toBe("what's the capital of Canada?");
+    expect(stripChatter("how to say hello in french")).toBe("how to say hello in french");
+    expect(stripChatter("Good question, but is a tomato a fruit?")).toBe("Good question, but is a tomato a fruit?");
+    expect(stripChatter("hello. how is it going")).toBe("hello. how is it going");
+    expect(localFilter(stripChatter("im good. how to say hello in french"))).toBeNull();
   });
 });

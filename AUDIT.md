@@ -82,6 +82,7 @@ These are built from existing primitives in their plainest form. Each one wants 
 11. Playwright is not installed and needs a browser download. The smoke flows in Section 22 were checked by hand in Chrome; see CHANGELOG.md.
 12. The copy rules avoid the word "quiet", but the spec fixes some strings word for word: the widget's "Quiet until {time}", the "Quiet hours" setting and the pause sheet. Those keep the spec's wording; no other new string uses it.
 13. The repair window ends 48 hours after the broken day ends; the Today card says "by the end of {weekday}" when that falls at midnight.
+14. Card timing changed after user testing (supersedes Section 6's fresh-thought rule, 3-minute gap and 10-card cap). The first real question in every new chat gets a card; in the same chat the next card waits 5 minutes after the last one (`CHAT_GAP_MIN`). Greetings and small talk ("hello, how is it going", "im good") never get a card and never start the clock, and a greeting in front of a question is dropped from the card. A follow-up no longer makes a question quiet by itself (bare follow-ups like "why?" are still caught on the device). When the AI triage misses its 600 ms, the on-device heuristic decides instead of sending without a card. The daily cap is 30 (15 while backed off). Sensitive, time-sensitive, task and pasted messages, pause, quiet hours and cards off still mean no card.
 
 ## 6. Migration from the current keys
 

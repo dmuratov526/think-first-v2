@@ -11,8 +11,8 @@ import { isGenuineSketch, isNonAttempt, looksPasted, mergeSketch } from "@/lib/t
 import { nextSkipCost, type PauseDuration } from "@/lib/thinkfirst/skips";
 import { streakLabel } from "@/lib/thinkfirst/streak";
 import { clock, clockTime, localDate, uid } from "@/lib/thinkfirst/time";
-import { localFilter, textHash } from "@/lib/thinkfirst/triage/localFilter";
-import { canShowCard, canShowChip, inQuietHours, isFreshThought } from "@/lib/thinkfirst/triggers";
+import { localFilter, stripChatter, textHash } from "@/lib/thinkfirst/triage/localFilter";
+import { canShowCard, canShowChip, chatReady, inQuietHours } from "@/lib/thinkfirst/triggers";
 import { historyFor } from "@/lib/thinkfirst/xp";
 import type { AttemptRecord, Confidence, TFState, TriageResult, Verdict } from "@/lib/thinkfirst/types";
 import { CHAT_KEY, dispatch, getState } from "@/lib/thinkfirst/store";
@@ -39,7 +39,8 @@ export type Msg = {
   reveal?: RevealData;
   flagged?: boolean;
 };
-type Chat = { id: string; at: string; msgs: Msg[] };
+/** cardAt: when this chat last showed a proactive card (the 5-minute rule is per chat). */
+type Chat = { id: string; at: string; msgs: Msg[]; cardAt?: number };
 type Chats = { list: Chat[]; currentId: string | null };
 
 function loadChats(): Chats {
@@ -206,10 +207,14 @@ export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, s
     return chatMsgs(chatId).findLast((m) => m.role === "user")?.text ?? null;
   }
 
-  function lastMessageAt(chatId: string | null): number | null {
+  function chatCardAt(chatId: string | null): number | null {
     if (!chatId) return null;
-    const at = chatMsgs(chatId).findLast((m) => m.at)?.at;
-    return at ? new Date(at).getTime() : null;
+    return chatsRef.current.list.find((c) => c.id === chatId)?.cardAt ?? null;
+  }
+
+  function markCard(chatId: string) {
+    const at = clock.now();
+    setChats((c) => ({ ...c, list: c.list.map((x) => (x.id === chatId ? { ...x, cardAt: at } : x)) }));
   }
 
   function startAnswer(key: string, question: string, hist: api.Turn[]): AnswerSlot {
@@ -269,36 +274,37 @@ export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, s
     const existing = base && chatMsgs(base).some((m) => m.role === "user") ? base : null;
     const chatId = base ?? uid();
     const previous = lastUserText(existing);
-    const lastAt = lastMessageAt(existing);
+    // "hi, what's the capital of Canada?" is a question: triage and the card use it without the greeting.
+    const core = stripChatter(q);
     setInput("");
     setChip(null);
     push(chatId, { role: "user", text: q });
     setCurrent(chatId);
     if (!existing) dispatch((s, n) => s.events.some((e) => e.id === `chat:${chatId}`) ? s : { ...s, events: [...s.events, { id: `chat:${chatId}`, type: "chat_created", ts: n, localDate: localDate(n), tz: "" }] });
 
-    const local = localFilter(q);
+    const local = localFilter(core);
     if (local && !opts.forceGuess) return void sendPlain(chatId, q);
 
     setBusyId(chatId);
     // The onboarding sample question is known, so its card never waits on (or loses to) a slow triage call.
-    const triage = opts.sample ? demoTriage(q) : await api.triageForSend(q, previous, { muted: tf.settings.mutedCategories, demo });
+    // When the AI triage misses its 600 ms, the on-device heuristic decides, so a new chat never loses its card.
+    const muted = tf.settings.mutedCategories;
+    const onDevice = (): TriageResult => {
+      const t = demoTriage(core, previous);
+      return { ...t, route: muted.includes(t.category) ? "quiet" : t.route, source: "timeout" };
+    };
+    const triage = opts.sample ? demoTriage(core) : ((await api.triageForSend(core, previous, { muted, demo })) ?? onDevice());
     setBusyId(null);
-    if (!triage) {
-      // Fail open: no card, no cost.
-      if (opts.forceGuess) toast("Couldn't reach the AI. Sent as is.");
-      return void sendPlain(chatId, q);
-    }
 
     const s = getState();
     const n = clock.now();
-    const fresh = isFreshThought({ isFirstInThread: !existing, isNewTopic: !!existing && triage.is_new_topic, lastMessageAt: lastAt, now: n });
     const cardsToday = s.cards.filter((c) => localDate(c.ts) === localDate(n)).length;
     const gate = canShowCard({
       cardsEnabled: s.settings.cardsEnabled,
       onboardingDone: s.onboarding.done,
       paused: A.isPaused(s, n),
       quietHours: inQuietHours(s.settings.quietHours, n),
-      lastCardAt: s.lastCardAt,
+      chatCardAt: chatCardAt(existing),
       cardsToday,
       backoffUntil: s.backoffUntil,
       route: triage.route,
@@ -306,12 +312,12 @@ export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, s
     });
     const legacy = s.settings.legacyGuessOnEveryMessage && s.onboarding.done && !A.isPaused(s, n) && triage.route !== "quiet";
 
-    if (opts.sample && triage.route === "guess") return openGuess(chatId, q, triage, "card");
-    if (opts.forceGuess || legacy || (fresh && gate.ok && triage.route === "guess")) {
-      if (triage.route === "sketch" && !opts.forceGuess && fresh && gate.ok) return openSketch(chatId, q);
-      return openGuess(chatId, q, triage, opts.forceGuess ? "chip" : legacy && !(fresh && gate.ok) ? "legacy" : "card");
+    if (opts.sample && triage.route === "guess") return openGuess(chatId, core, triage, "card");
+    if (opts.forceGuess || legacy || (gate.ok && triage.route === "guess")) {
+      if (triage.route === "sketch" && !opts.forceGuess && gate.ok) return openSketch(chatId, core);
+      return openGuess(chatId, core, triage, opts.forceGuess ? "chip" : legacy && !gate.ok ? "legacy" : "card");
     }
-    if (fresh && gate.ok && triage.route === "sketch") return openSketch(chatId, q);
+    if (gate.ok && triage.route === "sketch") return openSketch(chatId, core);
     if (triage.route === "guess") {
       const id = uid();
       dispatch((st, at) => A.eligibleQuestion(st, at, id, triage.category, false));
@@ -324,7 +330,10 @@ export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, s
   function openGuess(chatId: string, question: string, triage: TriageResult, source: GuessFlow["source"]) {
     const cardId = uid();
     const eligibleId = cardId;
-    if (source === "card") dispatch((s, n) => A.cardShown(s, n, cardId, "guess"));
+    if (source === "card") {
+      dispatch((s, n) => A.cardShown(s, n, cardId, "guess"));
+      markCard(chatId);
+    }
     if (source === "chip") dispatch((s, n) => ({ ...s, events: [...s.events, { id: `${cardId}:chip`, type: "chip_tapped", ts: n, localDate: localDate(n), tz: "" }] }));
     dispatch((s, n) => A.eligibleQuestion(s, n, eligibleId, triage.category, false));
     // The question goes to the AI now; its answer stays hidden until a guess or a skip.
@@ -336,6 +345,7 @@ export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, s
   function openSketch(chatId: string, question: string) {
     const cardId = uid();
     dispatch((s, n) => A.cardShown(s, n, cardId, "sketch"));
+    markCard(chatId);
     setSketch({ cardId, chatId, question, text: "", preview: false, edited: null });
   }
 
@@ -511,7 +521,7 @@ export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, s
     setInput(value);
     if (chip && chip.text !== value) setChip(null);
     if (prefetchTimer.current) window.clearTimeout(prefetchTimer.current);
-    const text = value.trim();
+    const text = stripChatter(value.trim());
     if (!TF.triage.PREFETCH || text.length < 6 || localFilter(text)) return;
     const chatId = currentId && chatMsgs(currentId).some((m) => m.role === "user") ? currentId : null;
     const previous = lastUserText(chatId);
@@ -520,8 +530,7 @@ export default function Assistant({ tf, now, toast, openThinkFirst, demoLabel, s
       if (!t || !chatId) return;
       const s = getState();
       const n = clock.now();
-      const fresh = isFreshThought({ isFirstInThread: false, isNewTopic: t.is_new_topic, lastMessageAt: lastMessageAt(chatId), now: n });
-      if (fresh) return; // a fresh thought gets the proactive card at Enter instead
+      if (chatReady(chatCardAt(chatId), n)) return; // the chat is ready for a card, so Enter shows it instead
       if (!canShowChip({ route: t.route, guessability: t.guessability, paused: A.isPaused(s, n), cardsEnabled: s.settings.cardsEnabled, onboardingDone: s.onboarding.done })) return;
       const key = textHash(text);
       setChip((c) => (c?.key === key ? c : { text: value, key }));

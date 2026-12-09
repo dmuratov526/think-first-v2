@@ -11,8 +11,8 @@ export type LocalQuiet = {
   is_followup: boolean;
 };
 
-const CHATTER_WORD = "(?:thanks?(?: you)?(?: so much)?|thx|ty|ok(?:ay)?|k|cool|nice|great|perfect|awesome|got it|makes sense|sounds good|sure|yes|yeah|yep|no|nope|lol|haha+|wow|right|true|fair|good to know|i see|alright|bye|hi|hello|hey|hiya|yo|good (?:morning|afternoon|evening|night)|then)";
-const CHATTER = new RegExp(`^${CHATTER_WORD}(?:[\\s,!.]+${CHATTER_WORD})*[\\s!.)]*$`, "i");
+const CHATTER_WORD = "(?:thanks?(?: you)?(?: so much)?|thx|ty|ok(?:ay)?|k|cool|nice|great|perfect|awesome|got it|makes sense|sounds good|sure|yes|yeah|yep|no|nope|lol|haha+|wow|right|true|fair|good to know|i see|alright|bye|hi|hello|hey|hiya|yo|good (?:morning|afternoon|evening|night)|then|how are (?:you|u|things)|how r u|how(?:'s| is) (?:it going|your day|everything)|how(?:'ve| have) you been|what'?s up|sup|(?:and )?(?:you|u)|i'?m (?:good|fine|great|ok(?:ay)?|well)|im (?:good|fine|great|ok(?:ay)?|well)|doing (?:good|well|great|fine)|not bad|all good|fine|good)";
+const CHATTER = new RegExp(`^${CHATTER_WORD}(?:[\\s,!.?]+${CHATTER_WORD})*[\\s!.?)]*$`, "i");
 const EMOJI_ONLY = /^[\p{Extended_Pictographic}\p{Emoji_Component}\s]+$/u;
 
 const FOLLOWUP = /^(?:(?:and |but |ok |okay |so )?(?:shorter|longer|again|another(?: one)?|one more|why\??|how so\??|more|continue|go on|keep going|explain more|tell me more|more detail|more details|simpler|in english|what else\??|really\??|are you sure\??|example\??|for example\??|elaborate)|make it\b.*|now make it\b.*|do it again.*|try again.*)[\s.!?]*$/i;
@@ -26,6 +26,20 @@ const TIME_SENSITIVE = /\b(?:today|tonight|last night|right now|latest|price|pri
 export function isChatter(text: string): boolean {
   const t = text.trim();
   return CHATTER.test(t) || EMOJI_ONLY.test(t);
+}
+
+/**
+ * The question without a leading greeting: "im good. how to say hello in french" becomes "how to say hello in french".
+ * Returns the text unchanged when there is no greeting in front, or nothing but a greeting.
+ */
+export function stripChatter(text: string): string {
+  const whole = text.trim();
+  let rest = whole;
+  for (;;) {
+    const m = rest.match(/^([^.!?,;:]+)[.!?,;:]+\s*([\s\S]+)$/);
+    if (!m || !isChatter(m[1])) return isChatter(rest) ? whole : rest;
+    rest = m[2].trim();
+  }
 }
 
 export function localFilter(text: string, opts: { hasAttachment?: boolean } = {}): LocalQuiet | null {

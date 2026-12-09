@@ -4,11 +4,12 @@ import { HOUR, MINUTE, minutesOfDay, parseHHMM } from "./time";
 
 const T = TF.triggers;
 
-/** A fresh thought: the first user message in a thread, a topic shift, or 30+ idle minutes. */
-export function isFreshThought(opts: { isFirstInThread: boolean; isNewTopic: boolean; lastMessageAt: number | null; now: number }): boolean {
-  if (opts.isFirstInThread) return true;
-  if (opts.isNewTopic) return true;
-  return opts.lastMessageAt !== null && opts.now - opts.lastMessageAt >= T.IDLE_NEW_THOUGHT_MIN * MINUTE;
+/**
+ * A chat is ready for a card when it has had none yet (so the first real question in every new chat gets one)
+ * or its last card was at least 5 minutes ago. Greetings never show a card, so they never start the clock.
+ */
+export function chatReady(chatCardAt: number | null, now: number): boolean {
+  return chatCardAt === null || now - chatCardAt >= T.CHAT_GAP_MIN * MINUTE;
 }
 
 /** True when more than 70% of the last 10 cards were skipped. */
@@ -41,7 +42,8 @@ export type CardGate = {
   onboardingDone: boolean;
   paused: boolean;
   quietHours: boolean;
-  lastCardAt: number | null;
+  /** When this chat last showed a card, or null for none. */
+  chatCardAt: number | null;
   cardsToday: number;
   backoffUntil: number | null;
   route: Route;
@@ -57,7 +59,7 @@ export function canShowCard(g: CardGate): CardDecision {
   if (g.paused) return { ok: false, reason: "paused" };
   if (g.quietHours) return { ok: false, reason: "quiet hours" };
   if (g.route === "quiet") return { ok: false, reason: "quiet route" };
-  if (g.lastCardAt !== null && g.now - g.lastCardAt < T.MIN_GAP_MIN * MINUTE) return { ok: false, reason: "too soon" };
+  if (!chatReady(g.chatCardAt, g.now)) return { ok: false, reason: "too soon in this chat" };
   if (g.cardsToday >= dailyCap(g.backoffUntil, g.now)) return { ok: false, reason: "daily cap" };
   return { ok: true };
 }

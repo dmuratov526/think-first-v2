@@ -104,3 +104,14 @@ All changes from the mechanics update (`THINK_FIRST_MECHANICS.md`). The visual d
 - Break the streak shows "Day 1 of a new streak, best: 11 days" and the Warm-up repair card; the Warm-up runs topic, guess, hint after a miss, answer, summary (+20).
 - Weekly recap shows all five steps; the Calendar app lists the sample interview; Friends sheets (nudge presets, remove, block) open and close.
 - The migrated layout matches `../think-first-screens.png`: same header, hero, ring, week strip (now two rows), board rows, sheets and tab bar.
+
+## After launch: card timing from user testing
+
+- Every new chat gets a card on its first real question; the same chat waits 5 minutes after its last card (`chatReady`, `CHAT_GAP_MIN: 5`). The last card time is stored on each chat.
+- Greetings and small talk are filtered on the device ("hello. how is it going", "hey, how are you?", "im good, you?"); `stripChatter` drops a greeting in front of a question, so "im good. how to say hello in french" shows "how to say hello in french".
+- `routeFrom` no longer turns every follow-up quiet.
+- Triage that misses 600 ms falls back to the on-device heuristic (`source: "timeout"`) instead of skipping the card.
+- Daily cap 30 (was 10). Removed `isFreshThought`, `MIN_GAP_MIN` and `IDLE_NEW_THOUGHT_MIN`.
+- Fix: model booleans sent as 0/1 or "true"/"false" were rejected, so about half of live triage calls failed and showed no card. All AI output schemas now accept them.
+- Checked in Chrome against the live provider: greeting, no card; greeting plus question, card in about 0.7 s; second question in the same chat, no card; new chat, card; same chat after an hour, card. 162 tests pass.
+

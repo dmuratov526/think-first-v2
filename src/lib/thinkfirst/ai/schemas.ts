@@ -1,16 +1,19 @@
 import { z } from "zod";
 import { CATEGORIES } from "../config";
 
+/** A model boolean: small models sometimes answer 0/1 or "true"/"false" instead of true/false. */
+const flag = z.preprocess((v) => (v === 1 || v === "1" || v === "true" ? true : v === 0 || v === "0" || v === "false" ? false : v), z.boolean());
+
 /** What the triage model returns (Section 17.1). Route is recomputed on the server from the fields. */
 export const TriageOutput = z.object({
   answer_type: z.enum(["exact", "short", "subjective"]),
   category: z.string().transform((c) => ((CATEGORIES as readonly string[]).includes(c) ? c : "other")),
   difficulty: z.coerce.number().int().min(1).max(5),
   guessability: z.coerce.number().min(0).max(1),
-  sensitive: z.boolean(),
-  time_sensitive: z.boolean(),
-  is_followup: z.boolean(),
-  is_new_topic: z.boolean().default(true),
+  sensitive: flag,
+  time_sensitive: flag,
+  is_followup: flag,
+  is_new_topic: flag.default(true),
   route: z.enum(["guess", "sketch", "quiet"]).optional(),
   reason: z.string().max(200).default(""),
 });
@@ -18,20 +21,20 @@ export type TriageOutput = z.infer<typeof TriageOutput>;
 
 /** What the grader returns (Section 17.2). The server clamps, rounds and recomputes the verdict. */
 export const GradeOutput = z.object({
-  is_attempt: z.boolean(),
+  is_attempt: flag,
   agreement: z.coerce.number(),
   verdict: z.enum(["right", "close", "not_quite", "subjective"]),
   key_point: z.string().max(300).default(""),
   missing: z.string().max(300).default(""),
   feedback: z.string().max(300).default(""),
-  hedged: z.boolean().default(false),
-  reference_doubt: z.boolean().default(false),
+  hedged: flag.default(false),
+  reference_doubt: flag.default(false),
 });
 export type GradeOutput = z.infer<typeof GradeOutput>;
 
 export const HintOutput = z.object({ hint: z.string().min(1).max(200) });
-export const OnTrackOutput = z.object({ on_track: z.boolean(), why: z.string().max(200).default("") });
-export const DisputeOutput = z.object({ upheld: z.boolean(), reason: z.string().max(300).default("") });
+export const OnTrackOutput = z.object({ on_track: flag, why: z.string().max(200).default("") });
+export const DisputeOutput = z.object({ upheld: flag, reason: z.string().max(300).default("") });
 
 /** Request bodies. User text is capped so a huge paste cannot blow up a prompt. */
 const text = (max: number) => z.string().trim().min(1).max(max);

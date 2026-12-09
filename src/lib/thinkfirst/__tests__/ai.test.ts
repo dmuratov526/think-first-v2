@@ -115,6 +115,7 @@ describe("schemas and server grade rules", () => {
     const f = { answer_type: "short" as const, category: "general_knowledge", difficulty: 2 as const, guessability: 0.6, sensitive: false, time_sensitive: false, is_followup: false, is_new_topic: true };
     expect(routeFrom(f)).toBe("guess");
     expect(routeFrom({ ...f, sensitive: true })).toBe("quiet");
+    expect(routeFrom({ ...f, is_followup: true })).toBe("guess");
     expect(routeFrom({ ...f, difficulty: 3, category: "planning", answer_type: "subjective" })).toBe("sketch");
     expect(routeFrom({ ...f, difficulty: 3, category: "planning", answer_type: "exact" })).toBe("quiet");
   });

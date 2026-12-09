@@ -13,7 +13,9 @@ export const DEMO_LATENCY = { triage: 250, firstToken: 600, answer: 1200, grade:
 
 /** Routes from the fields, as the server does for model output (Section 7.2). */
 export function routeFrom(t: Omit<TriageResult, "route" | "source" | "reason">): TriageResult["route"] {
-  const safe = !t.sensitive && !t.time_sensitive && !t.is_followup;
+  // A follow-up in the same chat can still be a fresh guessable question ("how do I say hello in French?").
+  // Bare follow-ups like "why?" or "shorter" never get here: the local filter keeps them quiet.
+  const safe = !t.sensitive && !t.time_sensitive;
   if (safe && t.guessability >= TF.triage.GUESS_MIN_GUESSABILITY && t.difficulty <= TF.triage.GUESS_MAX_DIFFICULTY) return "guess";
   const sketchCat = ["planning", "writing_structure", "coding", "career", "study", "decision"].includes(t.category);
   if (safe && t.difficulty >= TF.triage.SKETCH_MIN_DIFFICULTY && t.answer_type !== "exact" && sketchCat) return "sketch";
