@@ -38,3 +38,14 @@ All changes from the mechanics update (`THINK_FIRST_MECHANICS.md`). The visual d
 - `demo/fixtures.ts`, `demo/demoGrader.ts`: the 15 fixtures from Section 18, the demo grader (95 / 65 / 20, hedge ≤ 50, wrong-answer 10, numeric rules), simulated latency. The first version's sample answers still work in demo mode.
 - `.env.example` lists the new variables.
 - 145 tests.
+
+## Milestone 3: Assistant rewired
+
+- `components/Assistant.tsx` replaces the old chat logic in `ThinkFirst.tsx`, which is now a thin shell (screens, widget, store wiring).
+- Messages go through `/api/triage`. A guess card opens only for eligible questions (fresh thought, 3-minute gap, daily cap, backoff, quiet hours). With `legacyGuessOnEveryMessage` on, every non-quiet message opens it.
+- The question goes to the AI at once and the answer stays hidden ("Answer hidden until you guess or skip"), with an "Answer ready" mark.
+- Guess card in the existing sheet: 3-stop confidence (`ConfidenceControl.tsx`, default Not sure), "Check my guess", "Just show me", "Need a hint? (−5)", the skip cost line. Esc or a tap on the dim area skips.
+- Quality gate and paste detection before grading; the reveal shows the verdict line, % match, XP lines, key point, what was missed, dispute, mute and the restate form. Subjective questions show both takes and a Mine / AI's / Mix pick.
+- Sketch card above the composer for big questions, "Guess first?" chip from a typing prefetch, catch-up saving, the pause offer, Rush mode from the header menu, "Quiet until X" bar.
+- The home widget line comes from `widgetLine`.
+- Removed: the solo flow, the no-pass modal, the Second chances chip, `/api/gate` and `gate()`.

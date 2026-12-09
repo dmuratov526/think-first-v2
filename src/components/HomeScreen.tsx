@@ -3,7 +3,7 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { Bulb, Chat } from "@/components/icons";
 
-export type WidgetData = { streak: number; today: number; goal: number; passes: number; xp: number; level: number };
+export type WidgetData = { streak: number; today: number; goal: number; passes: number; xp: number; level: number; line?: string };
 
 type App = { name: string; tone: "light" | "dark" | "mid"; glyph: ReactNode; onOpen?: () => void };
 
@@ -55,7 +55,7 @@ export default function HomeScreen({ openAssistant, openThinkFirst, widget }: { 
           <span>Think First</span>
           <span className="w-level">Level {widget.level}, {widget.xp} XP</span>
         </div>
-        <div className="w-big">{widget.streak > 0 ? `${widget.streak}-day streak` : "No streak yet"}</div>
+        <div className="w-big">{widget.line ?? (widget.streak > 0 ? `${widget.streak}-day streak` : "No streak yet")}</div>
         <div className="w-goal">
           <div className="w-bars">
             {Array.from({ length: widget.goal }, (_, i) => <i key={i} className={i < done ? "on" : ""} />)}
